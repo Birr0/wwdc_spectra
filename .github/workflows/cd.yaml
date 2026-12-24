@@ -21,27 +21,25 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
+          python-version: '3.12'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pipx
-          pipx ensurepath
-          pipx install build
-          pipx install twine
+          python -m pip install build twine
 
       - name: Build sdist and wheel
-        run: pipx run build
+        run: python -m build
 
       - uses: actions/upload-artifact@v4
         with:
+          name: distributions
           path: dist
 
       - name: Check products
-        run: pipx run twine check dist/*
+        run: python -m twine check dist/*
 
   publish:
     needs: [dist]
@@ -54,9 +52,9 @@ jobs:
     if: github.event_name == 'release' && github.event.action == 'published'
 
     steps:
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@v4
         with:
-          name: artifact
+          name: distributions
           path: dist
 
       - uses: pypa/gh-action-pypi-publish@release/v1
