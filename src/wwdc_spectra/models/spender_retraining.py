@@ -1,7 +1,4 @@
-"""Spender I reconstruction training and a frozen adapter for Flower flows.
-
-The published checkpoint supplies architecture metadata only. Its learned weights
-are never loaded into the randomly initialised autoencoder.
+"""Spender I reconstruction training and a frozen adapter for the flow models.
 """
 
 from pathlib import Path
@@ -13,10 +10,6 @@ from spender.data.sdss import SDSS
 from torch import nn
 
 from wwdc_spectra.data.sdss_retraining import file_sha256
-
-# Requires spender >= 0.3, whose own interp1d lets autograd differentiate the
-# decoder. Earlier releases used torchinterp1d, whose backward pass could not
-# train this model (pmelchior/spender#56).
 
 
 def build_spender_i(
@@ -30,8 +23,8 @@ def build_spender_i(
     latent_dim = state["decoder.mlp.0.weight"].shape[1]
     if latent_dim != 10 or len(wave) != 5881:
         raise ValueError("Expected the published 10-dimensional Spender I architecture")
-    # spender.load_model's rule: beta/gamma present means the default Speculator
-    # decoder; absent means one of the older LeakyReLU models. Spender I is the former.
+    # Spender I uses SpeculatorActivation, whose learned parameters include beta
+    # and gamma. Check that the reference checkpoint contains this as a check.
     if "decoder.mlp.1.beta" not in state:
         raise ValueError("Expected Spender I's SpeculatorActivation decoder")
     return SpectrumAutoencoder(
@@ -111,7 +104,6 @@ class RetrainedSpender(nn.Module):
         self.eval()
 
     def train(self, mode=True):
-        # Lightning toggles all child modules when training the flow.
         return super().train(False)
 
     @torch.no_grad()
