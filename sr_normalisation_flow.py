@@ -25,16 +25,8 @@
 #   "python-dotenv==1.2.2",
 # ]
 # ///
-"""Reproduce the normalisation-conditioned flow recipe used by the SR analysis.
-
-The norm arm uses the saved configuration of norm_20261012183217_0, identified
-in the symbolic-regression input manifest. It trains a flow conditioned on
-training-standardised log10 spectral normalisation, with frozen Spender weights.
-The redshift arm provides the comparison flow; both arms can generate embeddings.
-
-Archived-checkpoint inference was checked on 32 rows per split; full retraining
-has not been shown to recreate the historical weights. See docs/SR_NORMALISATION_FLOW.md.
-The volume-limited autoencoder training uses training/train_retrained.py instead.
+"""Normalisation-conditioned flow used for the SR analysis.
+It trains a flow conditioned on training-standardised log10 spectral normalisation, with frozen Spender weights.
 """
 
 import argparse
