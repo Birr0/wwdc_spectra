@@ -111,21 +111,30 @@ def finish(out, rows, saved, positions, cfg, seed, offsets, chunk_size):
     assert (sigma_ref > 0).all() and (sigma_cf > 0).all()
     s = list(saved["seeds"]).index(seed)
     nonzero = saved["offsets"]
-    ref = saved["reconstruction_dn4000"][positions] # unperturbed Dn4000
-    fibre = saved["changes"][positions, :, 0, s] # uncorrected counterfactual - reconstruction changes
-    cal = load_calibration(cfg["calibration_fits"]) 
+    ref = saved["reconstruction_dn4000"][positions]  # unperturbed Dn4000
+    fibre = saved["changes"][
+        positions, :, 0, s
+    ]  # uncorrected counterfactual - reconstruction changes
+    cal = load_calibration(cfg["calibration_fits"])
     z = rows.Z.to_numpy()
     rg = rows.copy()
     rg["sigma_dn4000"] = sigma_ref
     neighbours = select_neighbours(rg, z, ref, cal, offsets=offsets)
-    corrected_reconstruction_dn4000 = correct_dn4000(rg, z, ref, cal, neighbours=neighbours)
+    corrected_reconstruction_dn4000 = correct_dn4000(
+        rg, z, ref, cal, neighbours=neighbours
+    )
     corrected_dn4000_change = np.empty_like(fibre)
     records = []
     uncertainties = []
     for k, delta in enumerate(nonzero):
         j = list(offsets).index(delta)
-        target = ref + fibre[:, k] # add recon Dn4000 to recover the Dn4000 which has been corrected
-        corrected_dn4000_change[:, k] = correct_dn4000(rows, z + delta, target, cal, neighbours=neighbours) - corrected_reconstruction_dn4000
+        target = (
+            ref + fibre[:, k]
+        )  # add recon Dn4000 to recover the Dn4000 which has been corrected
+        corrected_dn4000_change[:, k] = (
+            correct_dn4000(rows, z + delta, target, cal, neighbours=neighbours)
+            - corrected_reconstruction_dn4000
+        )
         for name, values in [
             ("Fibre", fibre[:, k]),
             ("Fixed-neighbour correction", corrected_dn4000_change[:, k]),
@@ -183,7 +192,7 @@ def finish(out, rows, saved, positions, cfg, seed, offsets, chunk_size):
 
 
 def correct_saved_draws(cfg, source, seed, draws, zero_only=False):
-    """Propagate the saved Dn4000 measured from the spectral-noise draws 
+    """Propagate the saved Dn4000 measured from the spectral-noise draws
     through the aperture correction.
 
     Parameters
@@ -213,115 +222,175 @@ def correct_saved_draws(cfg, source, seed, draws, zero_only=False):
     Both identities remain fixed across assigned redshifts and noise draws.
     This propagates spectral noise conditional on those matches.
     """
-    root = Path(cfg["output_directory"]) # results dir for reconstructions
-    signature = json.loads((source/'run_signature.json').read_text()) # config for how seed's noise draws where generated
-    assert signature['seed'] == seed and signature['draws'] == draws
-    out = source / ('zero_offset_aperture_noise' if zero_only else 'aperture_noise_propagation') # different folders for zero-offset and counterfactuals
+    root = Path(cfg["output_directory"])  # results dir for reconstructions
+    signature = json.loads(
+        (source / "run_signature.json").read_text()
+    )  # config for how seed's noise draws where generated
+    assert signature["seed"] == seed and signature["draws"] == draws
+    out = source / (
+        "zero_offset_aperture_noise" if zero_only else "aperture_noise_propagation"
+    )  # different folders for zero-offset and counterfactuals
     out.mkdir(exist_ok=True)
-    saved = np.load(source / 'results.npz') # load the Dn4000 and selected neighbour correction indicies
-    if 'neighbours' not in saved:
+    saved = np.load(
+        source / "results.npz"
+    )  # load the Dn4000 and selected neighbour correction indicies
+    if "neighbours" not in saved:
         raise ValueError(
-            'Saved results have no fixed neighbour indices. Run finish() first.'
+            "Saved results have no fixed neighbour indices. Run finish() first."
         )
-    rows = pd.read_parquet(root / 'galaxies.parquet').set_index('sid').loc[saved['ids']].reset_index() # get galaxy sample metadata
-    cal = load_calibration(cfg['calibration_fits']) # load CALIFA corrections
-    offsets = np.array([0.]) if zero_only else saved['offsets']
-    all_offsets = saved['all_offsets']
-    chunks = sorted(source.glob('chunk_*.npz')) # sort reconstructions 
+    rows = (
+        pd.read_parquet(root / "galaxies.parquet")
+        .set_index("sid")
+        .loc[saved["ids"]]
+        .reset_index()
+    )  # get galaxy sample metadata
+    cal = load_calibration(cfg["calibration_fits"])  # load CALIFA corrections
+    offsets = np.array([0.0]) if zero_only else saved["offsets"]
+    all_offsets = saved["all_offsets"]
+    chunks = sorted(source.glob("chunk_*.npz"))  # sort reconstructions
     corrected, fibre, ids = [], [], []
     start = 0
     for number, path in enumerate(chunks):
         a = np.load(path)
-        n, nd = a['reconstruction'].shape
-        assert nd == draws + 1 # check the chunk contains 1 unperturbed reconstruction + 128 noised reconstructions
-        g = rows.iloc[start:start+n].reset_index(drop=True) # select corresponding galaxy metadata 
-        np.testing.assert_array_equal(g.sid, a['ids']) # check ids match
-        repeated = g.iloc[np.repeat(np.arange(n), nd)].reset_index(drop=True) # repeat metadata to align with loaded reconstructions
-        z = repeated.Z.to_numpy() 
-        neighbours = np.repeat(saved['neighbours'][start:start+n], nd, axis=0) # repeat the correction indicies
+        n, nd = a["reconstruction"].shape
+        assert (
+            nd == draws + 1
+        )  # check the chunk contains 1 unperturbed reconstruction + 128 noised reconstructions
+        g = rows.iloc[start : start + n].reset_index(
+            drop=True
+        )  # select corresponding galaxy metadata
+        np.testing.assert_array_equal(g.sid, a["ids"])  # check ids match
+        repeated = g.iloc[np.repeat(np.arange(n), nd)].reset_index(
+            drop=True
+        )  # repeat metadata to align with loaded reconstructions
+        z = repeated.Z.to_numpy()
+        neighbours = np.repeat(
+            saved["neighbours"][start : start + n], nd, axis=0
+        )  # repeat the correction indicies
         ref = correct_dn4000(
-            repeated, 
-            z, 
-            a['reconstruction'].ravel(), 
-            cal, 
-            neighbours=neighbours
-        ).reshape(n, nd) # correct all seeds for the recon and noise realisations
-        changes = np.empty((n, nd, len(offsets))) # allocate arrays for the counterfactual changes
+            repeated, z, a["reconstruction"].ravel(), cal, neighbours=neighbours
+        ).reshape(n, nd)  # correct all seeds for the recon and noise realisations
+        changes = np.empty(
+            (n, nd, len(offsets))
+        )  # allocate arrays for the counterfactual changes
         raw = np.empty_like(changes)
-        for k, delta in enumerate(offsets): # loop over counterfactual shifts
-            j = int(np.flatnonzero(np.isclose(all_offsets, delta))[0]) # find the position of the shift
-            target = a['counterfactual'][:, :, j] # get saved all counterfactuals for each galaxy and their noise draws for a given redshift offset
+        for k, delta in enumerate(offsets):  # loop over counterfactual shifts
+            j = int(
+                np.flatnonzero(np.isclose(all_offsets, delta))[0]
+            )  # find the position of the shift
+            target = a[
+                "counterfactual"
+            ][
+                :, :, j
+            ]  # get saved all counterfactuals for each galaxy and their noise draws for a given redshift offset
             cf = correct_dn4000(
-                repeated, 
-                z+delta, 
-                target.ravel(), 
-                cal, 
-                neighbours=neighbours
-            ).reshape(n, nd) # correct for fibre across all targets
-            changes[:, :, k] = cf-ref # compute change in corrected Dn4000s between the original z and the counterfactual z
-            raw[:, :, k] = target-a['reconstruction'] # compute uncorrected Dn4000 differences
+                repeated, z + delta, target.ravel(), cal, neighbours=neighbours
+            ).reshape(n, nd)  # correct for fibre across all targets
+            changes[:, :, k] = (
+                cf - ref
+            )  # compute change in corrected Dn4000s between the original z and the counterfactual z
+            raw[:, :, k] = (
+                target - a["reconstruction"]
+            )  # compute uncorrected Dn4000 differences
         corrected.append(changes)
         fibre.append(raw)
-        ids.extend(a['ids'])
+        ids.extend(a["ids"])
         start += n
         if number % 20 == 0:
-            print(f'Processed {start}/{len(rows)} galaxies', flush=True)
+            print(f"Processed {start}/{len(rows)} galaxies", flush=True)
     corrected = np.concatenate(corrected)
     fibre = np.concatenate(fibre)
-    np.testing.assert_array_equal(ids, saved['ids'])
+    np.testing.assert_array_equal(ids, saved["ids"])
     assert np.isfinite(corrected).all()
-    corrected_changes_mc = corrected[:, 1:] # exclude unperturbed spectrum from stats
-    fibre_changes_mc = fibre[:, 1:] # exclude unperturbed spectrum from stats
-    corrected_change_sigma68 = np.diff(np.quantile(corrected_changes_mc, [.16, .84], axis=1), axis=0)[0]/2 # get uncertainty in the change of Dn4000 across noise realisations
-    fibre_change_sigma68 = np.diff(np.quantile(fibre_changes_mc, [.16, .84], axis=1), axis=0)[0]/2
-    population_mean_changes_mc = corrected_changes_mc.mean(axis=0) # population mean change across noise realisations
-    nominal_population_mean_change = corrected[:, 0].mean(axis=0) if zero_only else saved['corrected_propagated'].mean(axis=0) # unperturbed mean across population
+    corrected_changes_mc = corrected[:, 1:]  # exclude unperturbed spectrum from stats
+    fibre_changes_mc = fibre[:, 1:]  # exclude unperturbed spectrum from stats
+    corrected_change_sigma68 = (
+        np.diff(np.quantile(corrected_changes_mc, [0.16, 0.84], axis=1), axis=0)[0] / 2
+    )  # get uncertainty in the change of Dn4000 across noise realisations
+    fibre_change_sigma68 = (
+        np.diff(np.quantile(fibre_changes_mc, [0.16, 0.84], axis=1), axis=0)[0] / 2
+    )
+    population_mean_changes_mc = corrected_changes_mc.mean(
+        axis=0
+    )  # population mean change across noise realisations
+    nominal_population_mean_change = (
+        corrected[:, 0].mean(axis=0)
+        if zero_only
+        else saved["corrected_propagated"].mean(axis=0)
+    )  # unperturbed mean across population
     rec = []
-    for k, delta in enumerate(offsets): # analyse each redshift offset 
-        lo, hi = np.quantile(population_mean_changes_mc[:, k], [.025, .975]) # 95th percentile range
-        rec.append( # summarise each offset
+    for k, delta in enumerate(offsets):  # analyse each redshift offset
+        lo, hi = np.quantile(
+            population_mean_changes_mc[:, k], [0.025, 0.975]
+        )  # 95th percentile range
+        rec.append(  # summarise each offset
             dict(
-                offset=delta, n=len(rows), draws=corrected_changes_mc.shape[1],
+                offset=delta,
+                n=len(rows),
+                draws=corrected_changes_mc.shape[1],
                 nominal_corrected_mean=nominal_population_mean_change[k],
                 gpu_control_mean=corrected[:, 0, k].mean(),
                 median_individual_fibre_sigma68=np.median(fibre_change_sigma68[:, k]),
-                median_individual_corrected_sigma68=np.median(corrected_change_sigma68[:, k]),
-                corrected_sigma68_p16=np.quantile(corrected_change_sigma68[:, k], .16),
-                corrected_sigma68_p84=np.quantile(corrected_change_sigma68[:, k], .84),
+                median_individual_corrected_sigma68=np.median(
+                    corrected_change_sigma68[:, k]
+                ),
+                corrected_sigma68_p16=np.quantile(corrected_change_sigma68[:, k], 0.16),
+                corrected_sigma68_p84=np.quantile(corrected_change_sigma68[:, k], 0.84),
                 noise_averaged_population_mean=population_mean_changes_mc[:, k].mean(),
-                noise_shift_from_nominal=population_mean_changes_mc[:, k].mean()-nominal_population_mean_change[k],
+                noise_shift_from_nominal=population_mean_changes_mc[:, k].mean()
+                - nominal_population_mean_change[k],
                 population_noise_sd=population_mean_changes_mc[:, k].std(ddof=1),
-                population_noise_95_low=lo, population_noise_95_high=hi,
-                control_max_difference=(np.nan if zero_only else np.max(abs(corrected[:, 0, k]-saved['corrected_propagated'][:, k])))
+                population_noise_95_low=lo,
+                population_noise_95_high=hi,
+                control_max_difference=(
+                    np.nan
+                    if zero_only
+                    else np.max(
+                        abs(corrected[:, 0, k] - saved["corrected_propagated"][:, k])
+                    )
+                ),
             )
-        ) 
+        )
     table = pd.DataFrame(rec)
-    table.to_csv(out/'summary.csv', index=False)
-    np.savez_compressed(out/'draws.npz', ids=ids, offsets=offsets,
-                        neighbours=saved['neighbours'], correction_method='fixed_separate_neighbours_v1',
-                        corrected=corrected, fibre=fibre, individual_sigma68=corrected_change_sigma68,
-                        population_means=population_mean_changes_mc)
-    protocol = dict(method=correct_saved_draws.__doc__, galaxies=len(rows), draws=corrected_changes_mc.shape[1], flow_seed=seed, zero_only=zero_only,
+    table.to_csv(out / "summary.csv", index=False)
+    np.savez_compressed(
+        out / "draws.npz",
+        ids=ids,
+        offsets=offsets,
+        neighbours=saved["neighbours"],
+        correction_method="fixed_separate_neighbours_v1",
+        corrected=corrected,
+        fibre=fibre,
+        individual_sigma68=corrected_change_sigma68,
+        population_means=population_mean_changes_mc,
+    )
+    protocol = dict(
+        method=correct_saved_draws.__doc__,
+        galaxies=len(rows),
+        draws=corrected_changes_mc.shape[1],
+        flow_seed=seed,
+        zero_only=zero_only,
         nominal_reference=(
-            'Counterfactual minus direct reconstruction, both unperturbed. '
-            'Nonzero-offset nominal means come from results.npz; zero-offset '
-            'means use the unperturbed saved round trip minus reconstruction.'
+            "Counterfactual minus direct reconstruction, both unperturbed. "
+            "Nonzero-offset nominal means come from results.npz; zero-offset "
+            "means use the unperturbed saved round trip minus reconstruction."
         ),
         neighbour_selection=(
-            'Separate matches at observed redshift: d1 uses unperturbed '
-            'reconstructed Dn4000 and reference MC sigma68 plus colour/error; '
-            'd2 uses magnitude and log radius with their errors. '
-            'Candidates must have their respective correction finite at all requested '
-            'redshifts. Target Dn4000 and target MC widths never enter selection.'
+            "Separate matches at observed redshift: d1 uses unperturbed "
+            "reconstructed Dn4000 and reference MC sigma68 plus colour/error; "
+            "d2 uses magnitude and log radius with their errors. "
+            "Candidates must have their respective correction finite at all requested "
+            "redshifts. Target Dn4000 and target MC widths never enter selection."
         ),
         scope=(
-            'Measures how spectral noise affects corrected Dn4000 changes for this sample and flow. '
-            'Separate d1/d2 neighbours are fixed across redshifts and noise draws. '
-            'Population ranges span the 2.5th–97.5th percentiles '
-            'of the MC population means. They exclude galaxy-sampling, neighbour-selection, model and calibration uncertainty.'
+            "Measures how spectral noise affects corrected Dn4000 changes for this sample and flow. "
+            "Separate d1/d2 neighbours are fixed across redshifts and noise draws. "
+            "Population ranges span the 2.5th–97.5th percentiles "
+            "of the MC population means. They exclude galaxy-sampling, neighbour-selection, model and calibration uncertainty."
         ),
-        source_hash=hashlib.sha256((source/'results.npz').read_bytes()).hexdigest())
-    (out/'protocol.json').write_text(json.dumps(protocol, indent=2)+'\n')
+        source_hash=hashlib.sha256((source / "results.npz").read_bytes()).hexdigest(),
+    )
+    (out / "protocol.json").write_text(json.dumps(protocol, indent=2) + "\n")
     print(table.to_string(index=False))
 
 
@@ -349,7 +418,8 @@ def main():
         help="Assemble completed chunks and save results without model inference",
     )
     p.add_argument(
-        "--correct-draws-only", action="store_true",
+        "--correct-draws-only",
+        action="store_true",
         help="Correct existing MC draws, including zero displacement, without model inference",
     )
     args = p.parse_args()
@@ -358,7 +428,7 @@ def main():
         or args.chunk_size < 1
         or args.batch_size < 1
         or (args.limit is not None and args.limit < 1)
-    ): # check args are valid
+    ):  # check args are valid
         p.error("Use >=8 draws and positive sizes/limit")
     cfg = json.loads(args.config.read_text())
     root = Path(cfg["output_directory"])
@@ -373,19 +443,23 @@ def main():
             correct_saved_draws(cfg, out, args.flow_seed, args.draws, zero_only)
         return
     rows = pd.read_parquet(root / "galaxies.parquet")
-    saved = load_inference_results(root / "changes.npz") # unperturbed reconstruction and counterfactual Dn4000 values for 
+    saved = load_inference_results(
+        root / "changes.npz"
+    )  # unperturbed reconstruction and counterfactual Dn4000 values for
     # check ids and redshifts match
     np.testing.assert_array_equal(rows.sid, saved["ids"])
     np.testing.assert_array_equal(rows.Z, saved["actual_z"])
     if args.limit is not None:
         rows = rows.iloc[: args.limit].copy()
     positions = np.arange(len(rows))
-    offsets = np.sort(np.r_[saved["offsets"], 0.0]) # join 0.0 to counterfactual offsets
-    
+    offsets = np.sort(
+        np.r_[saved["offsets"], 0.0]
+    )  # join 0.0 to counterfactual offsets
+
     checkpoint = cfg["flow_checkpoint_template"].format(seed=args.flow_seed)
     if args.flow_seed not in saved["seeds"]:
         p.error("Flow seed absent from saved reference")
-    source_paths = [ # for resuming runs
+    source_paths = [  # for resuming runs
         Path(__file__),
         Path(__file__).with_name("aperture.py"),
         Path(__file__).with_name("manga_dn4000.py"),
@@ -400,7 +474,7 @@ def main():
         Path(cfg["sample_directory"]) / "samples.parquet",
         Path(cfg["calibration_fits"]),
     ]
-    signature = dict( # config saving for repro
+    signature = dict(  # config saving for repro
         draws=args.draws,
         seed=args.flow_seed,
         random_seed=args.random_seed,
@@ -417,7 +491,7 @@ def main():
             for path in source_paths
         },
     )
-    if args.assemble_only: # only compute Dn4000 correction (and MC uncertainties)
+    if args.assemble_only:  # only compute Dn4000 correction (and MC uncertainties)
         if json.loads((out / "run_signature.json").read_text()) != signature:
             raise ValueError("Saved run settings or source files differ")
         finish(
@@ -448,7 +522,7 @@ def main():
 
     tick = time.monotonic()
     s = list(saved["seeds"]).index(args.flow_seed)
-    repeats = args.draws + 1 # noise draws + original reconstruction
+    repeats = args.draws + 1  # noise draws + original reconstruction
     for start in range(0, len(rows), args.chunk_size):
         part = rows.iloc[start : start + args.chunk_size]
         path = out / f"chunk_{start:06d}.npz"
@@ -475,25 +549,25 @@ def main():
             # Object-specific seed: invariant to interruption and chunk boundaries.
             rng = np.random.default_rng(
                 np.random.SeedSequence([args.random_seed, int(row.sid)])
-            ) # reproducible noise seed sequence
+            )  # reproducible noise seed sequence
             flux = np.array(ds.x[row.cache_row], dtype=np.float32)
-            w = np.array(ds.w[row.cache_row], dtype=float) # inv var
+            w = np.array(ds.w[row.cache_row], dtype=float)  # inv var
             valid = (w > 0) & np.isfinite(w) & np.isfinite(flux)
             sigma = np.zeros_like(w)
             sigma[valid] = 1 / np.sqrt(w[valid])
             draws = np.repeat(flux[None], repeats, axis=0)
             draws[1:] += (rng.standard_normal((args.draws, len(flux))) * sigma).astype(
                 np.float32
-            ) # create random noise scaled by the error
+            )  # create random noise scaled by the error
             assert np.array_equal(
                 draws[:, ~valid],
                 np.broadcast_to(flux[~valid], (repeats, (~valid).sum())),
-            ) # check invalid pixels remain the same
+            )  # check invalid pixels remain the same
             inputs.append(draws)
         inputs = np.concatenate(inputs)
         z = np.repeat(part.Z.to_numpy(), repeats)
-        ref = np.empty(len(inputs)) # reference store
-        cf = np.empty((len(inputs), len(offsets))) # counterfactual store
+        ref = np.empty(len(inputs))  # reference store
+        cf = np.empty((len(inputs), len(offsets)))  # counterfactual store
         with torch.inference_mode():
             for b in range(0, len(inputs), args.batch_size):
                 e = min(b + args.batch_size, len(inputs))
@@ -509,7 +583,7 @@ def main():
             abs(
                 ref[:, 0] - saved["reconstruction_dn4000"][start : start + len(part)]
             ).max()
-        ) # check for agreement with saved reconstruction
+        )  # check for agreement with saved reconstruction
         target_error = 0.0
         for j, delta in enumerate(offsets):
             # consistency check for the counterfactual generations
@@ -560,6 +634,7 @@ def main():
         )
         + "\n"
     )
+
 
 if __name__ == "__main__":
     main()

@@ -11,7 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import scienceplots
+import scienceplots  # noqa: F401 - registers matplotlib styles
 import numpy as np
 import pandas as pd
 from scipy.stats import monte_carlo_test
@@ -443,7 +443,8 @@ def main():
             ax.axhline(0, color=".4", lw=0.8)
             ax.set_title(
                 "Zibetti aperture correction"
-                if label == "Fixed-neighbour corrected" else label
+                if label == "Fixed-neighbour corrected"
+                else label
             )
             ax.set_ylabel(r"$\Delta D_n4000$")
         axes[0].legend(
