@@ -108,8 +108,7 @@ class LightningSpenderI(L.LightningModule):
 
 
 class RetrainedSpender(nn.Module):
-    """Load the trained volume-limited Spender model and freeze it for flow training.
-    """
+    """Load the trained volume-limited Spender model and freeze it for flow training."""
 
     def __init__(
         self, checkpoint_path, architecture_checkpoint, sample_manifest, arm, seed
@@ -120,9 +119,7 @@ class RetrainedSpender(nn.Module):
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         hp = checkpoint["hyper_parameters"]
         if hp["arm"] != arm or hp["seed"] != seed:
-            raise ValueError(
-                "Encoder checkpoint does not match the flow config"
-            )
+            raise ValueError("Encoder checkpoint does not match the flow config")
         if checkpoint["sample_sha256"] != file_sha256(sample_manifest):
             raise ValueError("Encoder and flow sample manifests differ")
         if checkpoint["architecture_sha256"] != file_sha256(architecture_checkpoint):
