@@ -5,23 +5,19 @@ same galaxy. That exclusion has been removed: proximity alone does not establish
 identity. Existing prepared samples, checkpoints and published outputs have not
 been overwritten. They still describe the previous selection.
 
-## Recover the catalogue identifiers
+## Completed identity audit
 
-Use the original SDSS DR17 `specObj-dr17.fits` catalogue and the saved raw
-train/validation/test datasets:
+The reporting-only script and its tests have been archived with the local audit
+results; neither is required by sample preparation or training. Their original
+source remains available in Git commit `5ad59e2` at
+`src/wwdc_spectra/data/audit_sdss_identities.py` and
+`tests/test_audit_sdss_identities.py`.
 
-```bash
-python -m wwdc_spectra.data.audit_sdss_identities \
-  --raw-path "$DATA_ROOT/sdss/sdss_II_catalog" \
-  --catalogue "$DATA_ROOT/sdss/specObj-dr17.fits" \
-  --output data/sdss_identity_audit
-```
-
-The output directory must be new. The command matches exact spectrum IDs, retains
-every input row and split, and records BESTOBJID and FLUXOBJID separately. It writes
-`spectrum_object_ids.parquet`, repeated-ID CSVs and `summary.json`, including source
-and output SHA256 hashes. It does not apply exclusions or prepare spectra.
-Identifiers are parsed as decimal strings, never through floating point.
+The audit matched exact spectrum IDs, retained every input row and split, and
+recorded BESTOBJID and FLUXOBJID separately. Outputs include
+`spectrum_object_ids.parquet`, repeated-ID CSVs and `summary.json`, with source
+and output SHA256 hashes. Identifiers were parsed without floating-point
+conversion. No exclusions were applied.
 
 The audited source catalogue SHA256 is
 `47757651feec576f5207becb3aad6cc820db041e81a68b7c0aaf4d572bc5235c`.
@@ -35,20 +31,18 @@ identifies the dominant contributor to fibre flux. Blending can affect these
 associations. Neither agreement nor disagreement between them should be converted
 into an automatic exclusion without reviewing the intended identity rule.
 
-## Before retraining
+## Verified sample change
 
-The candidate-selection change restores exactly the 57 rows removed by the old
-proximity rule. Of these, 22 satisfy the volume magnitude cut before spectral
-quality checks (19 train, 2 validation, 1 test). Final sample counts require fresh
-spectral preparation. The existing VAC_ID policy is unchanged.
+Removing the proximity rule restores exactly 57 candidates. Of these, 22 satisfy
+the volume magnitude cut before spectral quality checks. Fresh preparation retains
+21 additional galaxies: 19 training, 1 validation and 1 test. All previously
+retained spectra and their metadata are unchanged. Final counts are 101,096
+training, 12,804 validation and 12,626 test galaxies.
 
-1. Review the exact-ID audit and decide how repeated catalogue associations should
-   affect sample membership and split independence.
-2. Prepare into a new directory, preserving the existing split assignments.
-3. Recompute the redshift-condition mean and standard deviation from the new
-   training split; the existing constants describe the previous sample.
-4. Retrain the volume-limited encoder and three flows, then regenerate dependent
-   embeddings, probes and counterfactual results. Retain the old outputs as a baseline.
+The existing VAC_ID policy is unchanged; no new BESTOBJID or FLUXOBJID exclusion
+was introduced. Redshift scaling was recomputed from the revised training split.
+The revised sample is being used for a separate retraining run; existing published
+outputs remain the baseline until the new models and dependent results are checked.
 
 ## Consolidated code
 
