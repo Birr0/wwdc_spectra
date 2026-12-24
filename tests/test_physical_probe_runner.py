@@ -11,12 +11,9 @@ import unittest
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-# Allow this test to be checked before installation.
-if not (ROOT / "results/table_2/physical_probes.py").exists():
-    ROOT = Path("/home/birr0/Desktop/wwdc_spectra")
-sys.path.insert(0, str(ROOT / "src"))
 from wwdc_spectra.evaluation.physical_probes import run_comparison
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class RunnerTests(unittest.TestCase):
