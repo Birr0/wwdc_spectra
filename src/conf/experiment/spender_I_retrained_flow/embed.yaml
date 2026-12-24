@@ -1,8 +1,6 @@
 # @package _global_
 # Embed spectra with a trained retrained-Spender flow: orig (frozen encoder
-# latents), cond and uncond (flow outputs). Same identity keys as train.yaml
-# (arm, seed, encoder_seed, run_label, encoder_checkpoint); RetrainedSpender
-# re-checks the encoder's arm and encoder_seed.
+# latents), cond and uncond (flow outputs).
 defaults:
   - train
   - _self_
@@ -36,6 +34,4 @@ data:
 
 logger:
   wandb:
-    # embed.py sets the run id to the checkpoint stem ("last"), which is not
-    # unique across runs; keep embedding runs off the W&B project.
     mode: offline
