@@ -30,9 +30,13 @@ from results.counterfactuals.aperture import (
     COSMOLOGY,
     H0,
 )
-from wwdc_spectra.data.sdss_retraining import RetrainingSpectra
+from wwdc_spectra.data.sdss_retraining import (
+    RetrainingSpectra,
+    load_redshift_standardisation,
+)
 from wwdc_spectra.models.spender_retraining import RetrainedSpender
-from wwdc_spectra.models.retraining_modules import VelocityField, WrappedModel
+from wwdc_spectra.models.retraining_modules import VelocityField
+from wwdc_spectra.models.flow_components import WrappedModel
 
 
 def redshift_scaling(config, seed):
@@ -66,6 +70,8 @@ def redshift_scaling(config, seed):
 
     Notes
     -----
+    New training configurations reference the sample audit's saved statistics;
+    historical configurations contain explicit mean/std values.
     This function reads parameters; it does not fit a scaler or transform
     redshifts. Callers apply ``(z - mean) / std`` to the flow condition,
     preserving the preprocessing used during training. No statistics are
@@ -74,11 +80,15 @@ def redshift_scaling(config, seed):
     path = Path(config["flow_training_config_template"].format(seed=seed))
     saved = OmegaConf.load(path)
     transform = OmegaConf.select(saved, "data.y_catalog.variables.Z.processing_fn")
-    if transform is None or not str(transform.get("_target_", "")).endswith(
-        ".standardise"
-    ):
+    target = str(transform.get("_target_", "")) if transform is not None else ""
+    if target.endswith(".load_redshift_standardisation"):
+        scaler = load_redshift_standardisation(transform["sample_dir"])
+        mean, std = scaler.keywords["mean"], scaler.keywords["std"]
+    elif target.endswith(".standardise"):
+        # Historical models must retain the numerical scaler saved with them.
+        mean, std = float(transform["mean"]), float(transform["std"])
+    else:
         raise ValueError(f"Expected a saved redshift standardisation in {path}")
-    mean, std = float(transform["mean"]), float(transform["std"])
     if not math.isfinite(mean) or not math.isfinite(std) or std <= 0:
         raise ValueError(f"Invalid redshift scaling in {path}")
     return mean, std

@@ -14,7 +14,8 @@ from spender.data.sdss import SDSS
 
 from results.counterfactuals import manga_dn4000
 from results.counterfactuals.pipeline import load_inference_results
-from wwdc_spectra.data.sdss_retraining import RetrainingSpectra, file_sha256
+from wwdc_spectra.data.sdss_retraining import RetrainingSpectra
+from wwdc_spectra.file_utils import file_sha256
 
 
 def measure_observed(rows, dataset):

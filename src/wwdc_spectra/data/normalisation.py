@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 from torch.utils.data import DataLoader, Dataset
 
+from wwdc_spectra.data.spectrum_preparation import prepare_spectrum
+
 log = logging.getLogger(__name__)
 
 
@@ -32,6 +34,7 @@ def cached_norms(source, cache_dir, workers):
     # Include split fingerprint, preprocessing implementation and wavelength/mask
     # grids: a stale cache must not silently change membership or train scaling.
     h = hashlib.sha256(inspect.getsource(source.prepare_spectrum).encode())
+    h.update(inspect.getsource(prepare_spectrum).encode())
     h.update(source.dataset._fingerprint.encode())
     h.update(source._wave_obs.numpy().tobytes())
     h.update(source._skyline_mask.numpy().tobytes())

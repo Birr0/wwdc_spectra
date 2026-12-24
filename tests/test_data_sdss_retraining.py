@@ -1,4 +1,4 @@
-"""Spectrum placement in the retraining preparation, against spender's own recipe."""
+"""Sample preparation using the original catalogue-loader preprocessing."""
 
 import json
 
@@ -54,12 +54,13 @@ def test_padded_spectrum_prepares(raw):
     assert norm == pytest.approx(2.0)
 
 
-def test_padding_does_not_reach_the_grid(raw):
-    """Upstream reads unpadded FITS, so bins past the real spectrum stay zero."""
+def test_padding_flux_is_retained_with_zero_weight(raw):
+    """Preserve original-loader input values, including finite catalogue padding."""
     row = raw(_spectrum(start_bin=22, n_real=3800, n_pad=30))
     x, w, *_ = _prepare(row)
     end = 22 + 3800
-    assert np.all(x[end:] == 0)
+    assert np.all(x[end : end + 30] == pytest.approx(1.0))
+    assert np.all(x[end + 30 :] == 0)
     assert np.all(w[end:] == 0)
     assert np.all(x[:22] == 0)
     assert np.all(x[22:end] == pytest.approx(1.0))
@@ -68,30 +69,29 @@ def test_padding_does_not_reach_the_grid(raw):
 def test_spectrum_starting_before_the_grid_is_trimmed(raw):
     row = raw(_spectrum(start_bin=-5, n_real=3800, n_pad=10))
     x, *_ = _prepare(row)
-    assert np.all(x[: 3800 - 5] == pytest.approx(1.0))
-    assert np.all(x[3800 - 5 :] == 0)
+    assert np.all(x[: 3800 + 10 - 5] == pytest.approx(1.0))
+    assert np.all(x[3800 + 10 - 5 :] == 0)
 
 
-def test_spectrum_running_past_the_grid_is_clipped(raw):
+def test_incompatible_array_length_raises_as_in_original_loader(raw):
     row = raw(_spectrum(start_bin=200, n_real=3800, n_pad=0))
-    x, *_ = _prepare(row)
-    assert np.all(x[:200] == 0)
-    assert np.all(x[200:] == pytest.approx(1.0))
+    with pytest.raises(RuntimeError, match="expanded size"):
+        _prepare(row)
 
 
-def test_tiny_ivar_is_masked_as_upstream(raw):
+def test_tiny_positive_ivar_is_preserved_as_in_original_loader(raw):
     spectrum = _spectrum(start_bin=0, n_real=3800, n_pad=0)
     spectrum["ivar"][100] = 1e-7
     row = raw(spectrum)
     _, w, *_ = _prepare(row)
-    assert w[100] == 0
+    assert w[100] == pytest.approx(4e-7)
     assert w[101] > 0
 
 
 def test_matches_spender_placement_on_the_unpadded_spectrum(raw):
     """Same grid placement as spender.data.sdss.SDSS.prepare_spectrum."""
     rng = np.random.default_rng(0)
-    spectrum = _spectrum(start_bin=37, n_real=3850, n_pad=12)
+    spectrum = _spectrum(start_bin=37, n_real=3850, n_pad=0)
     n = 3850
     spectrum["flux"][:n] = rng.uniform(1, 3, n).astype(np.float32)
     spectrum["ivar"][:n] = rng.uniform(0.5, 2, n).astype(np.float32)
@@ -322,14 +322,14 @@ def test_prepare_only_volume_rows_with_aligned_spectral_cache(tmp_path, monkeypa
     """Omit control candidates without changing split membership or cache alignment."""
     rows = pd.DataFrame(
         {
-            "sid": [11, 12, 13, 14, 15],
-            "VAC_ID": [11, 12, 13, 14, 15],
-            "split": ["train", "train", "val", "test", "train"],
-            "source_row": [0, 1, 0, 0, 2],
-            "Z": [0.10, 0.11, 0.12, 0.13, 0.14],
-            "ABSMAG_r": [-22.0, -19.0, -22.0, -22.0, -22.0],
-            "volume": [True, False, True, True, True],
-            "cache_row": [0, 1, 2, 3, 4],
+            "sid": [11, 12, 13, 14, 15, 16],
+            "VAC_ID": [11, 12, 13, 14, 15, 16],
+            "split": ["train", "train", "val", "test", "train", "train"],
+            "source_row": [0, 1, 0, 0, 2, 3],
+            "Z": [0.10, 0.11, 0.12, 0.13, 0.14, 0.15],
+            "ABSMAG_r": [-22.0, -19.0, -22.0, -22.0, -22.0, -22.0],
+            "volume": [True, False, True, True, True, True],
+            "cache_row": [0, 1, 2, 3, 4, 5],
         }
     )
     from types import SimpleNamespace
@@ -373,17 +373,46 @@ def test_prepare_only_volume_rows_with_aligned_spectral_cache(tmp_path, monkeypa
     output = tmp_path / "prepared"
     retraining.prepare_samples("unused", "unused", "unused", clashes, output)
     selected = pd.read_parquet(output / "samples.parquet")
-    assert selected.sid.tolist() == [11, 13, 14]
-    assert selected.split.tolist() == ["train", "val", "test"]
+    assert selected.sid.tolist() == [11, 13, 14, 16]
+    assert selected.split.tolist() == ["train", "val", "test", "train"]
     assert selected.arm.eq("volume").all()
     assert ("train", 1) not in processed
-    assert len(processed) == 4
+    assert len(processed) == 5
     flux = np.load(output / "flux.npy")
     np.testing.assert_allclose(flux[selected.cache_row, 0], selected.Z)
     audit = json.loads((output / "audit.json").read_text())
     assert "sample_seed" not in audit
-    assert audit["final_counts"] == {"volume": {"train": 1, "val": 1, "test": 1}}
+    assert audit["final_counts"] == {"volume": {"train": 2, "val": 1, "test": 1}}
     assert audit["samples_sha256"] == retraining.file_sha256(output / "samples.parquet")
+    expected_z = np.array([0.10, 0.15], dtype=np.float32)
+    stats = audit["redshift_scaling"]
+    assert stats["mean"] == float(expected_z.mean())
+    assert stats["std"] == float(expected_z.std(ddof=0))
+    assert stats["rows"] == 2
+    assert stats["fit_split"] == "train"
+    from hydra.utils import instantiate
+    from omegaconf import OmegaConf
+
+    factory = OmegaConf.create(
+        {
+            "_target_": "wwdc_spectra.data.sdss_retraining.load_redshift_standardisation",
+            "sample_dir": str(output),
+        }
+    )
+    # Hydra builds the same stored transform for every dataset, including inference.
+    for split in retraining.SPLITS:
+        ds = retraining.RetrainingSpectra(
+            output, "volume", split, y_catalog=_catalog(instantiate(factory))
+        )
+        assert ds.processing_fn.keywords == {"mean": stats["mean"], "std": stats["std"]}
+        raw_z = ds[0]["catalog"]["Z"]
+        torch.testing.assert_close(
+            ds[0]["y"][0], (raw_z - stats["mean"]) / stats["std"]
+        )
+    audit["redshift_scaling"]["samples_sha256"] = "stale"
+    (output / "audit.json").write_text(json.dumps(audit))
+    with pytest.raises(ValueError, match="do not match"):
+        retraining.load_redshift_standardisation(output)
 
 
 def test_legacy_manifest_keeps_volume_rows_only(sample_dir):
@@ -401,3 +430,49 @@ def test_legacy_manifest_keeps_volume_rows_only(sample_dir):
     assert dataset.rows.sid.tolist() == [11, 12]
     with pytest.raises(ValueError, match="Only the volume-limited"):
         retraining.RetrainingSpectra(sample_dir, "flux", "val")
+
+
+def test_missing_saved_redshift_statistics_do_not_trigger_refitting(sample_dir):
+    with pytest.raises(ValueError, match="No saved training redshift statistics"):
+        retraining.load_redshift_standardisation(sample_dir)
+
+
+def test_flow_config_loads_saved_statistics():
+    from pathlib import Path
+    from omegaconf import OmegaConf
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = OmegaConf.load(
+        root / "src/conf/experiment/spender_I_retrained_flow/train.yaml"
+    )
+    transform = cfg.data.y_catalog.variables.Z.processing_fn
+    assert transform._target_.endswith(".load_redshift_standardisation")
+    assert "mean" not in transform and "std" not in transform
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"mean": float("nan")},
+        {"std": 0.0},
+        {"std": float("inf")},
+        {"fit_split": "val"},
+        {"ddof": 1},
+    ],
+)
+def test_invalid_saved_redshift_scaling_is_rejected(sample_dir, changes):
+    path = sample_dir / "audit.json"
+    audit = json.loads(path.read_text())
+    audit["redshift_scaling"] = {
+        "mean": 0.1,
+        "std": 0.02,
+        "fit_split": "train",
+        "dtype": "float32",
+        "ddof": 0,
+        "rows": 2,
+        "samples_sha256": audit["samples_sha256"],
+        **changes,
+    }
+    path.write_text(json.dumps(audit))
+    with pytest.raises(ValueError):
+        retraining.load_redshift_standardisation(sample_dir)
