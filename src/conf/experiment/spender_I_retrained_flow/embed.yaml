@@ -12,8 +12,8 @@ flow_checkpoint: ???
 lightning_loader:
   ckpt_path: ${flow_checkpoint}
 
-# Validation only while settling the recipe. Embedding the sealed test split is
-# a final-analysis step: pass splits=[test] explicitly then.
+# Embed the validation split by default. For all three existing splits, pass
+# 'splits=[train,val,test]'; for test embeddings only, pass 'splits=[test]'.
 splits:
   - val
 
