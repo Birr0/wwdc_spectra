@@ -11,11 +11,6 @@ defaults:
 # ${paths.experiment_path}/ckpts/last.ckpt of the matching flow run.
 flow_checkpoint: ???
 
-# Which arm's spectra to embed. Independent of `arm` (the model's training arm),
-# so both arms' models can embed the same galaxies, e.g. the volume-limited
-# validation set.
-embed_arm: volume
-
 lightning_loader:
   ckpt_path: ${flow_checkpoint}
 
@@ -33,18 +28,11 @@ batch_limit: null
 
 paths:
   # embed.py appends {checkpoint stem}/{split}/
-  embed_dir: ${paths.experiment_path}/embeddings/${embed_arm}/
+  embed_dir: ${paths.experiment_path}/embeddings/${arm}/
 
 data:
   loader:
     shuffle: false
-    datasets:
-      train:
-        arm: ${embed_arm}
-      val:
-        arm: ${embed_arm}
-      test:
-        arm: ${embed_arm}
 
 logger:
   wandb:

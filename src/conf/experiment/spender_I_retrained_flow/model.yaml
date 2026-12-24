@@ -14,20 +14,12 @@ lightning_loader:
   hidden_dim: 1024
   catalog: ${data.y_catalog}
   batch_size: ${data.loader.batch_size}
-  # As the WWDC spectra flow (run 7655991): plain conditional flow matching from
-  # a fixed N(0, I) base. No learnable conditional prior, so no KL term.
   use_conditional_prior: false
   max_beta: 0.0
   # The WWDC class's default; its config never set n_steps.
   n_steps: 10
   n_layers: 3
 
-# Fixed-length training (trainer.max_epochs), no early stopping and no best-by-
-# val_loss selection: the redshift-dependent part of the loss is ~1% of it, so
-# val_loss settles long before the flow learns to use its condition. last.ckpt
-# is the checkpoint to embed with. With no monitor, save_top_k: 1 keeps only the
-# latest epoch and refreshes last.ckpt every epoch (save_top_k: 0 would write it
-# only when fit ends).
 model_checkpoint:
   _target_: lightning.pytorch.callbacks.ModelCheckpoint
   dirpath: ${paths.ckpt_dir}

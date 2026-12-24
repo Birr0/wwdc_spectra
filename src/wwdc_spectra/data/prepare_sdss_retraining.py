@@ -1,4 +1,4 @@
-"""Run the reviewed Spender I sample preparation config explicitly."""
+"""Run the Spender I volume-limited sample preparation config."""
 
 import hydra
 

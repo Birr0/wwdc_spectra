@@ -47,6 +47,8 @@ class LightningSpenderI(L.LightningModule):
     def __init__(self, architecture_checkpoint, sample_manifest, arm, seed,
                  lr=1e-3, weight_decay=0.0):
         super().__init__()
+        if arm != "volume":
+            raise ValueError("Only volume-limited Spender training is supported")
         self.save_hyperparameters()
         self.model = build_spender_i(architecture_checkpoint)
         self.sample_sha256 = file_sha256(sample_manifest)
@@ -88,6 +90,8 @@ class RetrainedSpender(nn.Module):
 
     def __init__(self, checkpoint_path, architecture_checkpoint, sample_manifest, arm, seed):
         super().__init__()
+        if arm != "volume":
+            raise ValueError("Only volume-limited Spender checkpoints are supported")
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         hp = checkpoint["hyper_parameters"]
         if hp["arm"] != arm or hp["seed"] != seed:
