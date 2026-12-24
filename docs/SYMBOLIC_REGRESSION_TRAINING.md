@@ -2,7 +2,7 @@
 
 The saved-result analysis lives in
 [wwdc_symbolic_regression](https://github.com/Birr0/wwdc_symbolic_regression).
-This repository contains the neural training and embedding code. `paper.py`
+This repository contains the neural training and embedding code. `symbolic_regression.py`
 provides the two paper recipes without requiring Hydra launchers or W&B credentials.
 
 ## Inputs
@@ -21,7 +21,7 @@ files and preserves parent counts 422,481 / 52,810 / 52,811 and row order.
 
 Use the downloaded `data/paper/data` directory as `--data-root` below.
 The adjacent `pretrained/torch` directory supplies the exact Spender encoder cache;
-`paper.py` sets `TORCH_HOME` to that directory unless it is already configured.
+`symbolic_regression.py` sets `TORCH_HOME` to that directory unless it is already configured.
 The normalisation cache is also included in the full download. Its keys bind it
 to preprocessing, wavelength/mask grids and dataset fingerprints.
 
@@ -30,10 +30,10 @@ to preprocessing, wavelength/mask grids and dataset fingerprints.
 From this repository, with Python 3.12 and uv:
 
 ```bash
-uv run --script --locked paper.py train \
+uv run --script --locked symbolic_regression.py train \
   --arm redshift --data-root /path/to/data/paper/data --outdir outputs/redshift
 
-uv run --script --locked paper.py train \
+uv run --script --locked symbolic_regression.py train \
   --arm norm --data-root /path/to/data/paper/data --outdir outputs/norm
 ```
 
@@ -65,7 +65,7 @@ append `--device cpu --workers 0 --smoke`. Smoke checkpoints are not paper model
 For a newly trained flow:
 
 ```bash
-uv run --script --locked paper.py embed \
+uv run --script --locked symbolic_regression.py embed \
   --arm norm --data-root /path/to/data/paper/data \
   --checkpoint outputs/norm/ckpts/best.ckpt --outdir outputs/norm-embeddings
 ```
@@ -100,7 +100,7 @@ bit-identical weights or the same symbolic equations. Use the released checkpoin
 and embeddings when reproducing the numerical results. The verification record
 is `docs/paper_verification.json`.
 
-The separate `paper.py.lock` reuses the locked analysis/training environment from
+The separate `symbolic_regression.py.lock` reuses the locked analysis/training environment from
 the reproduction project. It is independent of the broad exploratory dependencies
 in the repository's existing `pyproject.toml`. Unit tests use the source under
 `src/`: `PYTHONPATH=src python -m unittest discover -s tests -v` in that environment.
