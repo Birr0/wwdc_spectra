@@ -10,15 +10,17 @@ from unittest.mock import patch
 
 os.environ.setdefault("DATA_ROOT", "/tmp/unused-wwdc-test-data")
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("paper", ROOT / "paper.py")
-paper = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(paper)
+SPEC = importlib.util.spec_from_file_location(
+    "symbolic_regression", ROOT / "symbolic_regression.py"
+)
+runner = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(runner)
 
 
-class PaperTests(unittest.TestCase):
+class SymbolicRegressionTests(unittest.TestCase):
     def test_recipes_match_archived_architecture_and_condition(self):
         for arm, variable in (("redshift", "Z"), ("norm", "NORM")):
-            config = paper.recipe(arm)
+            config = runner.recipe(arm)
             self.assertEqual(list(config["variables"]), [variable])
             self.assertEqual(
                 (config["code_dim"], config["hidden_dim"], config["n_layers"]),
@@ -27,7 +29,7 @@ class PaperTests(unittest.TestCase):
             self.assertEqual(config["batch_size"], 512)
             self.assertEqual(config["lr"], 0.0001)
         self.assertEqual(
-            paper.recipe("norm")["normalisation_reference"]["retained_rows"], 411742
+            runner.recipe("norm")["normalisation_reference"]["retained_rows"], 411742
         )
 
     def test_missing_saved_splits_never_falls_back_to_download(self):
@@ -36,7 +38,7 @@ class PaperTests(unittest.TestCase):
                 data_root=Path(folder), outdir=Path(folder) / "out", arm="norm"
             )
             with self.assertRaisesRegex(ValueError, "never recreates splits"):
-                paper.prepare(args)
+                runner.prepare(args)
             self.assertFalse(args.outdir.exists())
 
     def test_pretrained_weights_load_on_cpu_and_remain_frozen(self):
