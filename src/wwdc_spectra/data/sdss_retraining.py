@@ -182,9 +182,13 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
 
 def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_dir,
                     zmax=.15, apparent_limit=17.77, h0=100., omega_m=.3,
-                    z_tolerance=1e-4, max_mask_ratio=.5, sample_seed=20261022,
+                    z_tolerance=1e-4, max_mask_ratio=.5,
                     workers=4, exclude_mispaired=True, match_radius_arcsec=3.):
-    """Freeze both arms after shared cuts; never overwrite an existing preparation."""
+    """Prepare only volume-limited spectra, preserving the existing split membership.
+
+    Never overwrite an existing preparation. The ``arm=volume`` label is retained
+    for compatibility with saved encoder checkpoint metadata.
+    """
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
     raw, frame, counts, source_paths, magnitude_limit = select_candidates(
@@ -193,6 +197,12 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         z_tolerance=z_tolerance, exclude_mispaired=exclude_mispaired,
         match_radius_arcsec=match_radius_arcsec,
     )
+    frame = frame.loc[frame.volume].reset_index(drop=True)
+    frame["cache_row"] = np.arange(len(frame))
+    counts["volume_candidates"] = frame.groupby("split").size().to_dict()
+    for split in SPLITS:
+        if not frame.split.eq(split).any():
+            raise ValueError(f"Empty volume-limited {split} sample")
     frame.to_parquet(output / "candidates.parquet", index=False)
     shape = (len(frame), len(SpenderSDSS._wave_obs))
     x = np.lib.format.open_memmap(output / "flux.npy", mode="w+", dtype="float32", shape=shape)
@@ -213,18 +223,10 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
     frame.to_parquet(output / "spectral_quality.parquet", index=False)
     frame = frame.loc[frame.spectral_ok].copy()
     counts["spectral_quality"] = frame.groupby("split").size().to_dict()
-    selections = []
+    selected = frame.assign(arm="volume").reset_index(drop=True)
     for split in SPLITS:
-        eligible = frame.loc[frame.split == split]
-        volume = eligible.loc[eligible.volume]
-        if volume.empty:
-            raise ValueError(f"Empty volume-limited {split} sample")
-        selections.append(volume.assign(arm="volume"))
-        # The common test sample is identical. The control training population
-        # includes both bright and faint galaxies, and may overlap the volume arm.
-        control = volume if split == "test" else eligible.sample(n=len(volume), random_state=sample_seed)
-        selections.append(control.assign(arm="flux"))
-    selected = pd.concat(selections, ignore_index=True)
+        if not selected.split.eq(split).any():
+            raise ValueError(f"Empty volume-limited {split} sample after spectral quality cuts")
     for key in ("sid", "VAC_ID", "position_group"):
         for a, b in combinations(SPLITS, 2):
             if set(selected.loc[selected.split == a, key]) & set(selected.loc[selected.split == b, key]):
@@ -239,12 +241,12 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         "match_radius_arcsec": match_radius_arcsec,
         "cuts": {"zmax": zmax, "magnitude_limit": magnitude_limit, "h0": h0,
                  "omega_m": omega_m, "z_tolerance": z_tolerance, "max_mask_ratio": max_mask_ratio},
-        "sample_seed": sample_seed, "counts": counts,
+        "counts": counts,
         "final_counts": selected.groupby(["arm", "split"]).size().unstack().to_dict("index"),
         "samples_sha256": file_sha256(output / "samples.parquet"),
         "cache_shape": shape,
         "caveats": ["Nominal paper magnitude cut; colour-dependent completeness not independently established.",
-                    "Both arms require the same NYU crossmatch and quality cuts.",
+                    "The volume-limited sample requires NYU crossmatches and spectral quality cuts.",
                     "Galaxies within match_radius_arcsec of each other are treated as one.",
                     "Identity exclusions change the sample relative to the published analysis."],
     }
@@ -260,11 +262,17 @@ def standardise(x, mean, std):
 
 class RetrainingSpectra(Dataset):
     """``y`` is the redshift, passed through the catalogue's ``processing_fn`` when
-    one is set; ``catalog["Z"]`` always stays raw, as the autoencoder needs it."""
+    one is set; ``catalog["Z"]`` always stays raw, as the autoencoder needs it.
+
+    Existing manifests containing historical control rows remain readable: only
+    ``arm=volume`` rows are loaded, and the original manifest hash is checked.
+    """
 
     def __init__(self, sample_dir, arm, split, y_catalog=None):
-        if arm not in ("volume", "flux") or split not in SPLITS:
-            raise ValueError("Unknown arm or split")
+        if arm != "volume":
+            raise ValueError("Only the volume-limited sample is supported")
+        if split not in SPLITS:
+            raise ValueError("Unknown split")
         self.processing_fn = None
         if y_catalog is not None:
             if set(y_catalog["variables"]) != {"Z"} or y_catalog["drop_variables"]:
