@@ -254,14 +254,16 @@ caches with changed code.
 ### Prepare physical-probe inputs if refitting
 
 Skip this step when using the saved `original_fits` and `volume_fits` tables.
-For a refit, use the original run-0 embeddings and the reviewed volume seed-42
-train/validation/test source shards. The latter are currently stored at
-`results/table_2/inputs/volume_physical_probes_20261118/source_embeddings/`;
-include them and `source_audit.json` in the input release.
+For a refit, use the embedding roots produced by the original and volume seed-42
+models being compared. Each must contain `train/`, `val/` and `test/` shards;
+generate all three splits with the embedding commands above. Use the sample
+manifest belonging to that volume model. Shared preparation accepts raw `z`
+(original) or `Z` (volume); no archived-source conversion step is required.
 
 ```bash
 ORIGINAL_EMBEDDINGS=/path/to/7655991_0
-VOLUME_EMBEDDINGS=results/table_2/inputs/volume_physical_probes_20261118/source_embeddings
+VOLUME_EMBEDDINGS=/path/to/volume_flow/seed_42/embeddings/volume/last
+VOLUME_SAMPLES=/path/to/matching_volume_samples/samples.parquet
 PREPARED=/path/to/new/probe_inputs
 
 .venv/bin/python results/table_2/prepare_physical_probes.py \
@@ -269,7 +271,7 @@ PREPARED=/path/to/new/probe_inputs
   --include-flux --output "$PREPARED/original"
 .venv/bin/python results/table_2/prepare_physical_probes.py \
   --embeddings-root "$VOLUME_EMBEDDINGS" --catalogue-home "$DATA_ROOT/sdss" \
-  --volume-samples "$DATA_ROOT/sdss_II/spender_I_volume_samples_v1/samples.parquet" \
+  --volume-samples "$VOLUME_SAMPLES" \
   --output "$PREPARED/volume"
 ```
 
