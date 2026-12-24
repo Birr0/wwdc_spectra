@@ -25,8 +25,3 @@ The two plotting cells save the four manuscript panels automatically to
 
 - `tsne_orig.png` and `tsne_wwdc.png` for Spender I.
 - `spender_II_tsne.png` and `wwdc_spender_II_tsne.png` for Spender II.
-
-These exports leave the submitted manuscript files unchanged. The existing
-t-SNE calculations, cache handling, labels and plotting settings are retained;
-the saved files use a tight bounding box. Cache identity provenance remains
-a separate reproduction task.
