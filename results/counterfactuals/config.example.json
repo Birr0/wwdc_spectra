@@ -1,0 +1,33 @@
+{
+  "sample_directory": "/path/to/spender_I_volume_samples_v1",
+  "dr8_catalogues": [
+    "/path/to/SDSSspecgalsDR8_1.fit.gz",
+    "/path/to/SDSSspecgalsDR8_2.fit.gz"
+  ],
+  "photometry_directory": "/path/to/photometry_directory",
+  "calibration_fits": "/path/to/calibration/fiber_corr_SDSSfibz_D4000n_SB235_FW16.fits",
+  "encoder_checkpoint": "/path/to/volume_encoder/seed_42/ckpts/best.ckpt",
+  "architecture_checkpoint": "/path/to/spender.sdss.paperI-08798cbc.pt",
+  "flow_checkpoint_template": "/path/to/volume_flow/seed_{seed}/ckpts/last.ckpt",
+  "flow_seeds": [
+    42,
+    43,
+    44
+  ],
+  "offsets": [
+    -0.04,
+    -0.02,
+    0.02,
+    0.04
+  ],
+  "integration_steps": 80,
+  "batch_size": 256,
+  "threads": 4,
+  "output_directory": "/path/to/counterfactual_results",
+  "flow_training_config_template": "/path/to/volume_flow/seed_{seed}/metrics/flow_volume_seed{seed}/version_0/hparams.yaml",
+  "counterfactual_redshift_range": [
+    0.05,
+    0.15
+  ],
+  "radius_error_catalogue": "/path/to/sdss_radius_errors_dr17.parquet"
+}

@@ -1,0 +1,3 @@
+pydl==1.0.1
+# Verified against the archived MaNGA DAP 3.1.1 measurement routines.
+sdss-mangadap==4.5.0
