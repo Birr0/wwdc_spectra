@@ -11,13 +11,13 @@ from unittest.mock import patch
 os.environ.setdefault("DATA_ROOT", "/tmp/unused-wwdc-test-data")
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "symbolic_regression", ROOT / "symbolic_regression.py"
+    "sr_normalisation_flow", ROOT / "sr_normalisation_flow.py"
 )
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 
 
-class SymbolicRegressionTests(unittest.TestCase):
+class SRNormalisationFlowTests(unittest.TestCase):
     def test_recipes_match_archived_architecture_and_condition(self):
         for arm, variable in (("redshift", "Z"), ("norm", "NORM")):
             config = runner.recipe(arm)
