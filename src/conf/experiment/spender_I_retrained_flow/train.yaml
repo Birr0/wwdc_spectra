@@ -12,14 +12,11 @@ defaults:
   - _self_
 
 seed: 42
-# The encoder checkpoint's seed, which RetrainedSpender checks. Defaults to
-# seed; set it to train further flow seeds on one encoder.
 encoder_seed: ${seed}
 arm: volume
 run_label: pilot_v1
 sample_dir: ${oc.env:DATA_ROOT}/sdss_II/spender_I_volume_samples_v1
 architecture_checkpoint: ${oc.env:HOME}/.cache/torch/hub/checkpoints/spender.sdss.paperI-08798cbc.pt
-# Mandatory: select a reviewed encoder checkpoint explicitly.
 encoder_checkpoint: ???
 test_after_fit: false
 test_checkpoint: last
@@ -28,9 +25,7 @@ paths:
   experiment_path: ${paths.data_dir}/${meta.data_name}/${meta.experiment_name}/seed_${seed}
 
 data:
-  # Departure from WWDC, which fed raw redshift: standardise the flow's
-  # condition. One scaler, fitted on the volume-arm training set (n = 101,077),
-  # shared by both arms and every embedding. The autoencoder keeps raw z.
+  # Standardise the flow's redshift condition
   y_catalog:
     variables:
       Z:
@@ -44,7 +39,6 @@ data:
 
 trainer:
   devices: 1
-  # As the WWDC spectra flow (run 7655991).
   precision: 16-mixed
   max_epochs: 100
   log_every_n_steps: 50
