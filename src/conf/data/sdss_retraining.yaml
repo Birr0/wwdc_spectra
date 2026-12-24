@@ -9,7 +9,7 @@ y_catalog:
   drop_variables: []
 
 loader:
-  _target_: wwdc_spectra.data.retraining_modules.FlowerDataLoader
+  _target_: wwdc_spectra.data.modules.WWDCDataLoader
   datasets:
     train:
       _target_: wwdc_spectra.data.sdss_retraining.RetrainingSpectra
