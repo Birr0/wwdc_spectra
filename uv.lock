@@ -266,7 +266,7 @@ name = "cffi"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/eb/56/b1ba7935a17738ae8453301356628e8147c79dbb825bcbc73dc7401f9846/cffi-2.0.0.tar.gz", hash = "sha256:44d1b5909021139fe36001ae048dbdde8214afa20200eda0f64c068cac5d5529", size = 523588, upload-time = "2025-09-08T23:24:04.541Z" }
 wheels = [
@@ -1718,7 +1718,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.10.2.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cublas-cu12" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/51/e123d997aa098c61d029f76663dedbfb9bc8dcf8c60cbd6adbe42f76d049/nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:949452be657fa16687d0930933f032835951ef0892b37d2d53824d1a84dc97a8", size = 706758467, upload-time = "2025-06-06T21:54:08.597Z" },
@@ -1729,7 +1729,7 @@ name = "nvidia-cufft-cu12"
 version = "11.3.3.83"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-nvjitlink-cu12" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/13/ee4e00f30e676b66ae65b4f08cb5bcbb8392c03f54f2d5413ea99a5d1c80/nvidia_cufft_cu12-11.3.3.83-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:4d2dd21ec0b88cf61b62e6b43564355e5222e4a3fb394cac0db101f2dd0d4f74", size = 193118695, upload-time = "2025-03-07T01:45:27.821Z" },
@@ -1756,9 +1756,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.7.3.90"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'" },
-    { name = "nvidia-cusparse-cu12", marker = "sys_platform == 'linux'" },
-    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cublas-cu12" },
+    { name = "nvidia-cusparse-cu12" },
+    { name = "nvidia-nvjitlink-cu12" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/85/48/9a13d2975803e8cf2777d5ed57b87a0b6ca2cc795f9a4f59796a910bfb80/nvidia_cusolver_cu12-11.7.3.90-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:4376c11ad263152bd50ea295c05370360776f8c3427b30991df774f9fb26c450", size = 267506905, upload-time = "2025-03-07T01:47:16.273Z" },
@@ -1769,7 +1769,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.5.8.93"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-nvjitlink-cu12" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c2/f5/e1854cb2f2bcd4280c44736c93550cc300ff4b8c95ebe370d0aa7d2b473d/nvidia_cusparse_cu12-12.5.8.93-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:1ec05d76bbbd8b61b06a80e1eaf8cf4959c3d4ce8e711b65ebd0443bb0ebb13b", size = 288216466, upload-time = "2025-03-07T01:48:13.779Z" },
@@ -1993,6 +1993,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/cf/86/0248f086a84f01b37aaec0fa567b397df1a119f73c16f6c7a9aac73ea309/platformdirs-4.5.1.tar.gz", hash = "sha256:61d5cdcc6065745cdd94f0f878977f8de9437be93de97c1c12f853c9c0cdcbda", size = 21715, upload-time = "2025-12-05T13:52:58.638Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/cb/28/3bfe2fa5a7b9c46fe7e13c97bda14c895fb10fa2ebf1d0abb90e0cea7ee1/platformdirs-4.5.1-py3-none-any.whl", hash = "sha256:d03afa3963c806a9bed9d5125c8f4cb2fdaf74a55ab60e5d59b3fde758104d31", size = 18731, upload-time = "2025-12-05T13:52:56.823Z" },
+]
+
+[[package]]
+name = "pmlb"
+version = "1.0.1.post3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pandas" },
+    { name = "pyyaml" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6a/db/187a171dd5fcf2fca01691c79f83533e08cdeed2d8abd8a404698aaea31b/pmlb-1.0.1.post3.tar.gz", hash = "sha256:ff1195abf0b54f2e06ea8f30c95a746e6561c5d5e01ef83950158cb7ff58a315", size = 11041, upload-time = "2020-09-10T22:53:54.901Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/db/e3/6e6d1cb10b6736ceb1693f6ad8f8f979a3c8a101e9b20c4fd1a1613d3a76/pmlb-1.0.1.post3-py3-none-any.whl", hash = "sha256:bca36d3cc749978d986c86728387ac35785e41c3e22d5ae508b665903b3360aa", size = 19490, upload-time = "2020-09-10T22:53:53.883Z" },
 ]
 
 [[package]]
@@ -2332,6 +2346,30 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b0/77/a5b8c569bf593b0140bde72ea885a803b82086995367bf2037de0159d924/pygments-2.19.2.tar.gz", hash = "sha256:636cb2477cec7f8952536970bc533bc43743542f70392ae026374600add5b887", size = 4968631, upload-time = "2025-06-21T13:39:12.283Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/21/705964c7812476f378728bdf590ca4b771ec72385c533964653c68e86bdc/pygments-2.19.2-py3-none-any.whl", hash = "sha256:86540386c03d588bb81d44bc3928634ff26449851e99741617ecb9037ee5ec0b", size = 1225217, upload-time = "2025-06-21T13:39:07.939Z" },
+]
+
+[[package]]
+name = "pyoperon"
+version = "0.6.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scikit-learn" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/6f/c55132b8b0c1c81129b96e5d99e82b02277325882f3a568672beccc06202/pyoperon-0.6.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:91a1b1c9096b0fd5146b0c07e0ba16d2f24059f291c2577fbc2c889e42946aab", size = 882220, upload-time = "2026-03-01T11:22:46.653Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/66/08a2aecc9fc51966dcdea5c8573de708daf263e3f5292da00cac06c9ca3a/pyoperon-0.6.1-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:2c79ff4ffab471d5e76d975983aa9d145eebf8e6d37c8c231a5cae2f340a6d54", size = 882220, upload-time = "2026-03-01T11:22:48.704Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/bf/aadb7a5efe883af3de385e3c340a038b39afa4c86c46f7e06a362b58be53/pyoperon-0.6.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:863854c519b84808edff15d42c80412bec0934d9ae00f3bc5ee5c2a7a56d4863", size = 1433625, upload-time = "2026-03-01T11:22:49.7Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/11/0e73a2fc20b9f6d94c514401e8573824c1bba0cad7e1c664b814bf755f4f/pyoperon-0.6.1-cp312-cp312-win_amd64.whl", hash = "sha256:4448cff2b4edab496326e45a53fbdd8582b4439e881db8402e22d237936b42ea", size = 967166, upload-time = "2026-03-31T18:05:20.371Z" },
+    { url = "https://files.pythonhosted.org/packages/93/7b/414cb04205bce675abd23c6693d39724ebc3fa11b770099f21da49f7ea25/pyoperon-0.6.1-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:78caaf2d5b4fedcb8cd67f897daec5fd0e83296463f33bcdf51881f60659dee8", size = 882104, upload-time = "2026-03-01T11:22:50.834Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/1e/7f9894c94609a4bdd8e2c899b1b3afe33eaa9d3b2544bd33a38699779673/pyoperon-0.6.1-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:ec6fcafa1012912b82a2cf870eacd57d38c14e64fac0551b9cebbba55858fdd5", size = 882104, upload-time = "2026-03-01T11:22:52.122Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/7f/73ad28e5c67b5dac0d226c8eeb7a96d815efa70cd2815b028cceb9c11a58/pyoperon-0.6.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a3f15965ac3ec98f70b4ee86063230f351bfb9dedabc791f3eb8760e75ffeef7", size = 1433579, upload-time = "2026-03-01T11:22:53.961Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/b8/a1969789bfc675a872eb15d33e41a38c93068f9ffb12428becb9b7d1214b/pyoperon-0.6.1-cp313-cp313-win_amd64.whl", hash = "sha256:412d18513a9371785680c57dee81d630e306a94d1ca31b777c6d5f08fb2f9a2c", size = 967036, upload-time = "2026-03-31T18:05:21.765Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/3e/bd3dd4107a64a2c7fbe0f78a1192076f1cc42c47248f8d8b511240c17c58/pyoperon-0.6.1-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:f8715413041a3f7a20881339f088106a24013db4caf2cee73dc2f34245b407ac", size = 882253, upload-time = "2026-03-01T11:22:55.283Z" },
+    { url = "https://files.pythonhosted.org/packages/88/68/47a10a76bd6a9b4e87346fc71ea2b8c47f798a7b237174fdeb7a8eef1b17/pyoperon-0.6.1-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:e3a6531d5e460ef3f7d6b3939554d7fca519af8952d2c7719db109c63f1ef12b", size = 882250, upload-time = "2026-03-01T11:22:56.395Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/4e/ca471d34885a609d10cdfbe8f40b2065c78c6387928db8edb8316506d82e/pyoperon-0.6.1-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:275a3615934daffa75c60a32907cfaa6a2ac7265fe61f106774ae20802fc3b6a", size = 1433783, upload-time = "2026-03-01T11:22:57.39Z" },
+    { url = "https://files.pythonhosted.org/packages/86/18/3466bd342bc2413d4da6052238bd27ecf0edfb0c15933814e701cb891f0f/pyoperon-0.6.1-cp314-cp314-win_amd64.whl", hash = "sha256:a63ca3f756138d5269510c33d07870ea2bac8c0d84e90762cbfe6199185d3b56", size = 998214, upload-time = "2026-03-31T18:05:23.494Z" },
 ]
 
 [[package]]
@@ -2766,22 +2804,25 @@ wheels = [
 
 [[package]]
 name = "spender"
-version = "0.2.9"
+version = "0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "accelerate" },
     { name = "astropy" },
+    { name = "datasets" },
+    { name = "fsspec" },
     { name = "gputil" },
+    { name = "huggingface-hub" },
     { name = "humanize" },
     { name = "nflows" },
     { name = "numpy" },
     { name = "psutil" },
+    { name = "pyarrow" },
     { name = "torch" },
-    { name = "torchinterp1d" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/94/1100ae3147383f3154c9218b95eb9186c66877845b424af8257ad2704a0a/spender-0.2.9.tar.gz", hash = "sha256:200d1bb269821084ea0e8fc921e8988d72c6d2a87dea9eb62daef785cebafb8f", size = 33584, upload-time = "2025-10-31T16:01:45.053Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c0/0e/4c1204870d16d874c7417ad2e93205ccba73774e30ffccb46986020e0789/spender-0.3.tar.gz", hash = "sha256:95ef61af80278baf6d51091d104d623fc5c9b19ca98d3586078a68f94995318e", size = 61744, upload-time = "2026-10-20T19:47:12.119Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/d0/149d439b26e0e95d4606c13605a3d013b75fa860dbdd85440e5366e55617/spender-0.2.9-py2.py3-none-any.whl", hash = "sha256:23b9cce5e5046dfaf1f94806357de7d085b9cda46bc562696cb34f343b63364d", size = 36464, upload-time = "2025-10-31T16:01:43.806Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/13/aeedec0e60bd38c0e47771aa30c76cbfb36866e3edb5f49becbba2068933/spender-0.3-py3-none-any.whl", hash = "sha256:234d1866457daf955ce4c0ccb34cabf3fd41ff0df9b8ff354bf3864c31ea8b52", size = 49997, upload-time = "2026-10-20T19:47:10.789Z" },
 ]
 
 [[package]]
@@ -3057,15 +3098,6 @@ wheels = [
 ]
 
 [[package]]
-name = "torchinterp1d"
-version = "1.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "torch" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/69/0c/da695d93b0ab0c06aef78a62d5e74303c452c03769bb82af950420bd1677/torchinterp1d-1.1.tar.gz", hash = "sha256:905f69f90e5c95662623a9659e7b15bec27734b9bf501200385cafcf96cd805f", size = 4490, upload-time = "2024-05-25T00:50:55.899Z" }
-
-[[package]]
 name = "torchmetrics"
 version = "1.8.2"
 source = { registry = "https://pypi.org/simple" }
@@ -3281,6 +3313,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "astroml" },
+    { name = "astropy" },
     { name = "corner" },
     { name = "datasets" },
     { name = "dcor" },
@@ -3292,13 +3325,19 @@ dependencies = [
     { name = "ipykernel" },
     { name = "kcorrect" },
     { name = "lightning" },
+    { name = "matplotlib" },
     { name = "natsort" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pmlb" },
     { name = "polymathic-aion" },
+    { name = "pyarrow" },
     { name = "pysr" },
     { name = "python-dotenv" },
     { name = "pytorch-ignite" },
     { name = "scienceplots" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "seaborn" },
     { name = "spender" },
     { name = "statsmodels" },
@@ -3309,14 +3348,29 @@ dependencies = [
     { name = "zuko" },
 ]
 
+[package.optional-dependencies]
+operon = [
+    { name = "pyoperon" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "ruff" },
+]
+probes = [
+    { name = "astroml" },
+    { name = "astropy" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pyarrow" },
+    { name = "scikit-learn" },
+    { name = "threadpoolctl" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "astroml" },
+    { name = "astropy" },
     { name = "corner", specifier = ">=2.2.3" },
     { name = "datasets", specifier = ">=4.4.2" },
     { name = "dcor" },
@@ -3328,15 +3382,22 @@ requires-dist = [
     { name = "ipykernel", specifier = ">=7.1.0" },
     { name = "kcorrect", specifier = ">=5.1.8" },
     { name = "lightning", specifier = ">=2.6.0" },
+    { name = "matplotlib" },
     { name = "natsort" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pmlb", specifier = ">=1.0.1.post3" },
     { name = "polymathic-aion", specifier = ">=0.0.2" },
+    { name = "pyarrow" },
+    { name = "pyoperon", marker = "extra == 'operon'", specifier = ">=0.6.1" },
     { name = "pysr", specifier = ">=1.5.10" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "pytorch-ignite" },
     { name = "scienceplots", specifier = ">=2.2.0" },
     { name = "scikit-learn", specifier = ">=1.8.0" },
+    { name = "scipy" },
     { name = "seaborn", specifier = ">=0.13.2" },
-    { name = "spender", specifier = ">=0.2.9" },
+    { name = "spender", specifier = ">=0.3" },
     { name = "statsmodels", specifier = ">=0.14.6" },
     { name = "submitit", specifier = ">=1.5.4" },
     { name = "timm", specifier = ">=1.0.24" },
@@ -3344,9 +3405,19 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.24.0" },
     { name = "zuko", specifier = ">=1.5.0" },
 ]
+provides-extras = ["operon"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "ruff", specifier = ">=0.14.13" }]
+probes = [
+    { name = "astroml" },
+    { name = "astropy" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pyarrow" },
+    { name = "scikit-learn", specifier = ">=1.8.0" },
+    { name = "threadpoolctl" },
+]
 
 [[package]]
 name = "xxhash"
