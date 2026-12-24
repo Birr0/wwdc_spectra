@@ -25,7 +25,13 @@
 #   "python-dotenv==1.2.2",
 # ]
 # ///
-"""Train paper flows or generate embeddings using the archived spectrum splits."""
+"""Reproduction runner for the symbolic-regression paper's flow recipes.
+
+Intended to train flows or generate embeddings from archived spectrum splits,
+as described in docs/PAPER_TRAINING.md. We have not verified whether this script
+was used to generate the published symbolic-regression models or results.
+The volume-limited spectra retraining uses training/train_retrained.py instead.
+"""
 
 import argparse
 import hashlib
