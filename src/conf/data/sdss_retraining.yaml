@@ -1,0 +1,35 @@
+y_catalog:
+  catalog_name: sdss_retraining
+  join_method: concat
+  variables:
+    Z:
+      name: redshift
+      size: 1
+      processing_fn: null
+  drop_variables: []
+
+loader:
+  _target_: wwdc_spectra.data.retraining_modules.FlowerDataLoader
+  datasets:
+    train:
+      _target_: wwdc_spectra.data.sdss_retraining.RetrainingSpectra
+      sample_dir: ${sample_dir}
+      arm: ${arm}
+      split: train
+      y_catalog: ${....y_catalog}
+    val:
+      _target_: wwdc_spectra.data.sdss_retraining.RetrainingSpectra
+      sample_dir: ${sample_dir}
+      arm: ${arm}
+      split: val
+      y_catalog: ${....y_catalog}
+    test:
+      _target_: wwdc_spectra.data.sdss_retraining.RetrainingSpectra
+      sample_dir: ${sample_dir}
+      arm: ${arm}
+      split: test
+      y_catalog: ${....y_catalog}
+  batch_size: 64
+  random_state: ${seed}
+  shuffle: true
+  num_workers: 4

@@ -1,0 +1,53 @@
+# @package _global_
+# Embed spectra with a trained retrained-Spender flow: orig (frozen encoder
+# latents), cond and uncond (flow outputs). Same identity keys as train.yaml
+# (arm, seed, encoder_seed, run_label, encoder_checkpoint); RetrainedSpender
+# re-checks the encoder's arm and encoder_seed.
+defaults:
+  - train
+  - _self_
+
+# Mandatory: the flow checkpoint to embed with, e.g.
+# ${paths.experiment_path}/ckpts/last.ckpt of the matching flow run.
+flow_checkpoint: ???
+
+# Which arm's spectra to embed. Independent of `arm` (the model's training arm),
+# so both arms' models can embed the same galaxies, e.g. the volume-limited
+# validation set.
+embed_arm: volume
+
+lightning_loader:
+  ckpt_path: ${flow_checkpoint}
+
+# Validation only while settling the recipe. Embedding the sealed test split is
+# a final-analysis step: pass splits=[test] explicitly then.
+splits:
+  - val
+
+embed_opt:
+  - orig
+  - cond
+  - uncond
+
+batch_limit: null
+
+paths:
+  # embed.py appends {checkpoint stem}/{split}/
+  embed_dir: ${paths.experiment_path}/embeddings/${embed_arm}/
+
+data:
+  loader:
+    shuffle: false
+    datasets:
+      train:
+        arm: ${embed_arm}
+      val:
+        arm: ${embed_arm}
+      test:
+        arm: ${embed_arm}
+
+logger:
+  wandb:
+    # embed.py sets the run id to the checkpoint stem ("last"), which is not
+    # unique across runs; keep embedding runs off the W&B project.
+    mode: offline

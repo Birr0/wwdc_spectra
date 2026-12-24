@@ -8,8 +8,10 @@ lightning_loader:
   lr: 0.0001
   code_dim: ${code_dim}
   hidden_dim: 1024
+  n_layers: 3
   catalog: ${data.y_catalog}
   batch_size: ${data.loader.batch_size}
+  # need to be able to add layers here.
 
 model_checkpoint: # this can be more general. Import from checkpoints and change monitor.
   _target_: lightning.pytorch.callbacks.ModelCheckpoint
