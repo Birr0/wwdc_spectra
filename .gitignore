@@ -169,6 +169,5 @@ cython_debug/
 # Machine-local counterfactual paths; publish config.example.json instead.
 /results/counterfactuals/config.json
 
-# Relocated local outputs and historical machine configuration.
+# Generated counterfactual figures.
 /results/counterfactuals/figures/
-/results/counterfactuals/archive/config_before_relocation.json
