@@ -28,17 +28,11 @@ def test_missing_named_checkpoint_is_not_silently_replaced(tmp_path):
         retraining_modules.create_lightning_loader(cfg)
 
 
-def test_unnamed_checkpoint_delegates_to_existing_selector(monkeypatch):
-    cfg = OmegaConf.create({"lightning_loader": {"ckpt_path": None}})
-    calls = []
-
-    def select_job(config):
-        calls.append(config)
-        return config, "123_0", 123
-
-    monkeypatch.setattr(retraining_modules, "create_job_lightning_loader", select_job)
-    assert retraining_modules.create_lightning_loader(cfg) == (cfg, "123_0", 123)
-    assert calls == [cfg]
+@pytest.mark.parametrize("settings", [{}, {"ckpt_path": None}, {"ckpt_path": ""}])
+def test_checkpoint_path_is_required(settings):
+    cfg = OmegaConf.create({"lightning_loader": settings})
+    with pytest.raises(ValueError, match="explicit flow_checkpoint"):
+        retraining_modules.create_lightning_loader(cfg)
 
 
 def test_saved_model_target_remains_a_behaviour_free_alias():
