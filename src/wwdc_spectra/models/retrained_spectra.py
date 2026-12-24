@@ -1,6 +1,4 @@
-import spender
-import torch
-import torch.nn as nn
+"""Compatibility import path used by saved retrained-flow configurations."""
 
 from wwdc_spectra.models.retraining_modules import (
     LightningFlowMatching as LightningFlowMatchingBase,
@@ -8,22 +6,4 @@ from wwdc_spectra.models.retraining_modules import (
 
 
 class LightningFlowMatching(LightningFlowMatchingBase):
-    pass
-
-
-class PretrainedSpender(nn.Module):
-    def __init__(self, model, latent_dim):
-        super().__init__()
-        _, self.model = spender.hub.load(model)
-        self.latent_dim = latent_dim
-        self.model.eval()
-        for p in self.model.parameters():
-            p.requires_grad_(False)
-
-    @torch.no_grad()
-    def encode(self, X):
-        return {"z": self.model.encoder(X)}
-
-    @torch.no_grad()
-    def decoder(self, Z):
-        return self.model.decoder(Z)
+    """Keep the saved Hydra target without changing the flow implementation."""

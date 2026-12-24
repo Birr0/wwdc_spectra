@@ -31,7 +31,3 @@ paths:
 data:
   loader:
     shuffle: false
-
-logger:
-  wandb:
-    mode: offline
