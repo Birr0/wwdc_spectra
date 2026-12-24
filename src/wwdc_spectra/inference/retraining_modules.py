@@ -2,21 +2,17 @@
 
 from pathlib import Path
 
-from wwdc_spectra.inference.modules import (
-    create_lightning_loader as create_job_lightning_loader,
-)
-
 
 def create_lightning_loader(cfg):
-    """Use a named checkpoint, or delegate job-based selection to the shared helper.
+    """Require an explicit checkpoint and return its filename stem for output naming.
 
-    A named checkpoint must exist. Its filename stem identifies the embedding
-    output directory; no Hydra job ID is needed in this case.
+    The configuration already contains the checkpoint path. No checkpoint
+    discovery or Hydra job ID is needed.
     """
     named = cfg.lightning_loader.get("ckpt_path")
-    if named:
-        path = Path(named)
-        if not path.is_file():
-            raise FileNotFoundError(f"Named checkpoint {named} does not exist.")
-        return cfg, path.stem, None
-    return create_job_lightning_loader(cfg)
+    if not named:
+        raise ValueError("Supply an explicit flow_checkpoint path.")
+    path = Path(named)
+    if not path.is_file():
+        raise FileNotFoundError(f"Named checkpoint {named} does not exist.")
+    return cfg, path.stem, None
