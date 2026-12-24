@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from astropy.io import fits
 
 SPLITS = ("train", "val", "test")
@@ -185,7 +186,9 @@ def prepare_split(
     ----------
     paths : list of pathlib.Path
         Embedding parquet shards in the order to concatenate. Require ``id``,
-        ``z``, ``mask_ratio``, and the requested representation columns.
+        ``z`` (or raw catalogue ``Z`` for volume embeddings), ``mask_ratio``,
+        and the requested representation columns. If both redshift names exist,
+        use ``z`` as in the original embedding format.
     catalogue : pandas.DataFrame
         Catalogue returned by ``read_catalogue``.
     representations, targets : list of str
@@ -202,10 +205,16 @@ def prepare_split(
     counts : dict
         Raw, quality-selected, matched, and unmatched row counts.
     """
-    columns = ["id", "z", "mask_ratio", *representations]
-    frame = pd.concat(
-        [pd.read_parquet(p, columns=columns) for p in paths], ignore_index=True
-    )
+    frames = []
+    for path in paths:
+        names = pq.ParquetFile(path).schema_arrow.names
+        redshift_column = "z" if "z" in names else "Z"
+        if redshift_column not in names:
+            raise ValueError(f"Missing raw redshift column z or Z in {path}")
+        columns = ["id", redshift_column, "mask_ratio", *representations]
+        part = pd.read_parquet(path, columns=columns)
+        frames.append(part.rename(columns={redshift_column: "z"}))
+    frame = pd.concat(frames, ignore_index=True)
     raw = len(frame)
     frame = frame.loc[frame.mask_ratio <= max_mask_ratio].copy()
     frame["sid"] = spectrum_ids(frame["id"])
