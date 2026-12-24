@@ -15,9 +15,6 @@ import pandas as pd
 import torch
 from astropy.cosmology import FlatLambdaCDM
 from datasets import load_from_disk
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
 from spender.data.sdss import SDSS as SpenderSDSS
 from torch.utils.data import Dataset
 
@@ -35,25 +32,6 @@ def file_sha256(path):
 
 def numeric_ids(series):
     return series.astype(str).str.extract(r"(\d+)")[0].astype("int64")
-
-
-def position_groups(ra, dec, radius_arcsec):
-    """Friends-of-friends on the sky: spectra within the radius share a group.
-
-    Stands in for a photometric parent ID. The stored BESTOBJID was rounded through
-    float64 (every value is a multiple of 256), which merges unrelated galaxies in a
-    field -- median group extent ~470 arcsec -- so it cannot be used as one.
-    """
-    ra, dec = np.asarray(ra, dtype=np.float64), np.asarray(dec, dtype=np.float64)
-    if not (np.isfinite(ra).all() and np.isfinite(dec).all()):
-        raise ValueError("Missing sky coordinates")
-    ra, dec = np.deg2rad(ra), np.deg2rad(dec)
-    xyz = np.column_stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)])
-    chord = 2 * np.sin(np.deg2rad(radius_arcsec / 3600) / 2)
-    pairs = cKDTree(xyz).query_pairs(chord, output_type="ndarray")
-    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])),
-                       shape=(len(xyz), len(xyz)))
-    return connected_components(graph, directed=False)[1]
 
 
 def _init_worker(raw_path):
@@ -111,7 +89,7 @@ def _prepare_row(record):
 
 def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
                       zmax=.15, apparent_limit=17.77, h0=100., omega_m=.3,
-                      z_tolerance=1e-4, exclude_mispaired=True, match_radius_arcsec=3.):
+                      z_tolerance=1e-4, exclude_mispaired=True):
     """Return the proposed candidate selection without preparing or writing spectra."""
     raw = load_from_disk(str(raw_path))
     source_paths = []
@@ -160,17 +138,11 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
         listed = np.isin(frame.sid.to_numpy(dtype=np.uint64), clashes.stored_specobjid)
         frame = frame.loc[~listed].copy()
     counts["identity_exclusions"] = frame.groupby("split").size().to_dict()
-    # VAC_ID catches repeat spectra of one catalogued galaxy; the sky grouping also
-    # catches near-coincident spectra matched to different VAC entries. Groups are
-    # recomputed after the VAC_ID pass, over the spectra still in play.
-    for key in ("VAC_ID", "position_group"):
-        if key == "position_group":
-            frame["position_group"] = position_groups(frame.ra, frame.dec,
-                                                      match_radius_arcsec)
-        shared = frame.groupby(key).split.nunique()
-        frame = frame.loc[~frame[key].isin(shared[shared > 1].index)]
-        frame = frame.sort_values("sid").drop_duplicates(key)
-    counts["galaxy_deduplication"] = frame.groupby("split").size().to_dict()
+    # Retain the existing catalogue-ID policy; proximity is not evidence of identity.
+    shared = frame.groupby("VAC_ID").split.nunique()
+    frame = frame.loc[~frame.VAC_ID.isin(shared[shared > 1].index)]
+    frame = frame.sort_values("sid").drop_duplicates("VAC_ID")
+    counts["catalogue_id_deduplication"] = frame.groupby("split").size().to_dict()
     magnitude_limit = float(apparent_limit - FlatLambdaCDM(H0=h0, Om0=omega_m).distmod(zmax).value)
     frame["volume"] = frame.ABSMAG_r <= magnitude_limit
     frame = frame.sort_values(["split", "source_row"]).reset_index(drop=True)
@@ -183,7 +155,7 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
 def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_dir,
                     zmax=.15, apparent_limit=17.77, h0=100., omega_m=.3,
                     z_tolerance=1e-4, max_mask_ratio=.5,
-                    workers=4, exclude_mispaired=True, match_radius_arcsec=3.):
+                    workers=4, exclude_mispaired=True):
     """Prepare only volume-limited spectra, preserving the existing split membership.
 
     Never overwrite an existing preparation. The ``arm=volume`` label is retained
@@ -195,7 +167,6 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         raw_path, crossmatch_dir, magnitude_dir, clash_csv, zmax=zmax,
         apparent_limit=apparent_limit, h0=h0, omega_m=omega_m,
         z_tolerance=z_tolerance, exclude_mispaired=exclude_mispaired,
-        match_radius_arcsec=match_radius_arcsec,
     )
     frame = frame.loc[frame.volume].reset_index(drop=True)
     frame["cache_row"] = np.arange(len(frame))
@@ -227,7 +198,7 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
     for split in SPLITS:
         if not selected.split.eq(split).any():
             raise ValueError(f"Empty volume-limited {split} sample after spectral quality cuts")
-    for key in ("sid", "VAC_ID", "position_group"):
+    for key in ("sid", "VAC_ID"):
         for a, b in combinations(SPLITS, 2):
             if set(selected.loc[selected.split == a, key]) & set(selected.loc[selected.split == b, key]):
                 raise ValueError(f"Cross-split overlap in {key}")
@@ -238,7 +209,7 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         "catalogues": {str(p): file_sha256(p) for p in source_paths},
         "clash_csv_sha256": file_sha256(clash_csv),
         "exclude_mispaired": exclude_mispaired,
-        "match_radius_arcsec": match_radius_arcsec,
+        "positional_exclusion": False,
         "cuts": {"zmax": zmax, "magnitude_limit": magnitude_limit, "h0": h0,
                  "omega_m": omega_m, "z_tolerance": z_tolerance, "max_mask_ratio": max_mask_ratio},
         "counts": counts,
@@ -247,7 +218,7 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         "cache_shape": shape,
         "caveats": ["Nominal paper magnitude cut; colour-dependent completeness not independently established.",
                     "The volume-limited sample requires NYU crossmatches and spectral quality cuts.",
-                    "Galaxies within match_radius_arcsec of each other are treated as one.",
+                    "No positional grouping or proximity exclusion is applied.",
                     "Identity exclusions change the sample relative to the published analysis."],
     }
     # Completion marker: datasets refuse to open a partial preparation.

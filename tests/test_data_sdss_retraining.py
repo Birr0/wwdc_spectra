@@ -208,18 +208,18 @@ def test_shared_vac_id_within_a_split_keeps_one(tmp_path):
     assert _selected(tmp_path, rows) == {1: "train"}
 
 
-def test_close_pair_with_distinct_vac_ids_across_splits_is_dropped(tmp_path):
+def test_close_pair_with_distinct_vac_ids_across_splits_is_retained(tmp_path):
     rows = [
         ("train", 1, 10, 150.0, 2.0),
         ("test", 2, 20, 150.0, 2.0 + ARCSEC),
         ("train", 3, 30, 151.0, 2.0),
     ]
-    assert _selected(tmp_path, rows) == {3: "train"}
+    assert _selected(tmp_path, rows) == {1: "train", 2: "test", 3: "train"}
 
 
-def test_close_pair_within_a_split_keeps_one(tmp_path):
+def test_close_pair_with_distinct_vac_ids_within_a_split_is_retained(tmp_path):
     rows = [("train", 2, 10, 150.0, 2.0), ("train", 1, 20, 150.0, 2.0 + ARCSEC)]
-    assert _selected(tmp_path, rows) == {1: "train"}
+    assert _selected(tmp_path, rows) == {1: "train", 2: "train"}
 
 
 def test_listed_mispaired_spectrum_is_excluded(tmp_path):
@@ -243,28 +243,6 @@ def test_mispaired_exclusion_can_be_disabled(tmp_path):
     assert _selected(tmp_path, rows, mispaired=[1], exclude_mispaired=False) == {
         1: "train"
     }
-
-
-def test_position_groups_chain_and_respect_the_radius():
-    dec = np.array([0.0, 2.5, 5.0, 60.0]) * ARCSEC
-    groups = retraining.position_groups(np.zeros(4), dec, radius_arcsec=3.0)
-    assert groups[0] == groups[1] == groups[2]
-    assert groups[3] != groups[0]
-
-
-def test_position_groups_use_angular_separation_at_high_dec():
-    # 0.01 deg of RA at dec 89.9 is ~0.06 arcsec on the sky.
-    groups = retraining.position_groups(
-        np.array([10.0, 10.01]), np.array([89.9, 89.9]), radius_arcsec=1.0
-    )
-    assert groups[0] == groups[1]
-
-
-def test_position_groups_reject_missing_coordinates():
-    with pytest.raises(ValueError, match="coordinates"):
-        retraining.position_groups(
-            np.array([1.0, np.nan]), np.zeros(2), radius_arcsec=3.0
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -345,7 +323,6 @@ def test_prepare_only_volume_rows_with_aligned_spectral_cache(tmp_path, monkeypa
     rows = pd.DataFrame({
         'sid': [11, 12, 13, 14, 15],
         'VAC_ID': [11, 12, 13, 14, 15],
-        'position_group': [0, 1, 2, 3, 4],
         'split': ['train', 'train', 'val', 'test', 'train'],
         'source_row': [0, 1, 0, 0, 2],
         'Z': [0.10, 0.11, 0.12, 0.13, 0.14],
