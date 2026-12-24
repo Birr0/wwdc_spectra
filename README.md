@@ -173,12 +173,16 @@ is then shared by all three flow runs.
 | Epochs | At most 100 | 100 |
 | Precision | `32-true` | `16-mixed` |
 | Selection | Lowest validation reconstruction loss; early stopping patience 15, minimum improvement `0.0001` | Final epoch (`last.ckpt`); no early stopping |
-| Redshift | Raw observed redshift for reconstruction | `(z - 0.11354933679103851) / 0.027770064771175385` |
+| Redshift | Raw observed redshift for reconstruction | `(z - mean_train) / std_train`, loaded from the sample audit |
 
 The flow has ten latent coordinates, hidden width 1024 and three layers, with
-equal conditional/unconditional loss weighting. Its scaler was fitted on the
-101,077 volume training galaxies; retain it for these same splits. Neither
-training command evaluates the held-out test split (`test_after_fit=false`).
+equal conditional/unconditional loss weighting. Preparation calculates the redshift
+mean and population standard deviation (`ddof=0`, float32) from the final retained
+training rows and saves them in `audit.json`. Every split and inference reuse those
+values; validation and test never fit their own scalers. New training requires a
+new preparation containing these statistics. For existing models, retain the
+explicit scaler in their saved training configuration. Neither training command
+evaluates the held-out test split (`test_after_fit=false`).
 
 ```bash
 SAMPLES="$DATA_ROOT/sdss_II/spender_I_volume_samples_v1"
