@@ -1,5 +1,5 @@
 # @package _global_
-# Explicit preparation only: no model training and no W&B run.
+# Volume-limited data preparation
 defaults:
   - _self_
 
@@ -21,8 +21,8 @@ preparation:
   z_tolerance: 0.0001
   max_mask_ratio: 0.5
   workers: 4
-  exclude_mispaired: true
-  match_radius_arcsec: 3.0
+  exclude_mispaired: true # remove mislabelled spectra with mislabelled redshif.
+  match_radius_arcsec: 3.0 # for ensuring no galaxies are replicated across splits
 
 hydra:
   job:
