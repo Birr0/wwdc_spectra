@@ -1,40 +1,23 @@
-# Physical-property probes
+# Table 2 — Parameter Regression Benchmark
 
-Use the [top-level reproduction guide](../../README.md) for input acquisition,
-preparation, fitting and manuscript table commands.
+Bootstrap R² results for predicting galaxy physical parameters from each embedding type.
 
-## Active files
+## Files
 
-| File | Purpose |
-| --- | --- |
-| `prepare_physical_probes.py` | Match existing embedding splits to the AstroML SDSS DR8 catalogue and optionally join flux normalisations. |
-| `physical_probes.py` | Run and resume linear/MLP fits using the shared library implementation. |
-| `export_physical_probes.py` | Validate completed fits and export LaTeX; `--comparison` produces the manuscript comparison table body. |
-| `../../src/wwdc_spectra/evaluation/physical_probes.py` | Target cuts, input construction, model fitting, scoring and seed summaries. |
+| File | Description |
+|---|---|
+| `parameter_regression.ipynb` | Main notebook; loads CSVs and formats the LaTeX tables |
+| `model_bootstrap_results.csv` | Bootstrap R² results (with scaling applied) |
+| `model_bootstrap_results_no_scaling.csv` | Bootstrap R² results (without input scaling) |
+| `r2_results_table.tex` | Generated LaTeX table (full parameter set) |
+| `split_r2_tables.tex` | Generated LaTeX table (split by parameter group) |
 
-## Inputs and outputs
+## What it measures
 
-Both original and volume runs use the same preparation script. Supply an
-embedding directory containing `train/`, `val/` and `test/` Parquet shards.
-Original shards use raw redshift `z`; fresh volume shards use `Z`. Preparation
-accepts either and writes `z`, never substituting the standardised condition `y`.
-Existing split membership is preserved; no new random splits are created.
+For each embedding type (`orig`, `cond`, `uncond`) and each galaxy property (e.g. stellar mass `logM*`, SFR `logSFR`, dust attenuation `A_v`), a regression model is trained and evaluated via bootstrap resampling. The reported metric is mean ± 95% CI R² across bootstrap samples.
 
-Use `--include-flux` for original-sample normalisations, or
-`--volume-samples /path/to/samples.parquet` for the matching volume preparation.
-The latter automatically includes flux. Exact spectrum-ID joins, redshift checks
-and finite-positive normalisation cuts apply to all compared arms on identical rows.
+The table reveals which physical information is retained in (or disentangled from) each embedding.
 
-Preparation writes `*_prepared.parquet` and a provenance manifest. Fitting writes
-per-fit checkpoints, `full_table.csv`, `summary.csv` and `protocol.json`.
-`--resume` requires unchanged inputs and settings. Use fresh directories after
-changing preprocessing, samples, embeddings or model settings.
+## Reproducing the table
 
-MLP results summarise training seeds; they are not bootstrap confidence intervals.
-The current archived fits are under
-`inputs/flux_probes_20261213/{original_fits,volume_fits}/`. They can be exported
-without refitting. For new models, generate all three embedding splits directly;
-no archived-source conversion script is required.
-
-Older notebooks and bootstrap CSVs retained in this directory are historical
-artifacts, not the current linear/MLP reproduction workflow.
+Run `parameter_regression.ipynb` top-to-bottom. The notebook reads from the pre-computed CSV files and outputs LaTeX source.
