@@ -1,17 +1,102 @@
+"""Shared embedding runner for original and retrained Spender datasets."""
+
+from collections.abc import Mapping
 import logging
 from pathlib import Path
 
-import torch
 import hydra
 from hydra.core.global_hydra import GlobalHydra
 from lightning.pytorch import seed_everything
 import pyarrow as pa
 import pyarrow.parquet as pq
+import torch
 
 from wwdc_spectra.inference.modules import create_lightning_loader
-# wandb_format
 
 log = logging.getLogger(__name__)
+
+
+def _columns(model, batch, embed_opt):
+    """Preserve the established output columns for each dataset's batch format."""
+    dictionary = isinstance(batch, Mapping)
+    if dictionary:
+        x, y = batch["X"], batch["y"]
+    else:
+        x, y, spec_id, obj_id, ra, dec, z, mask_ratio = batch
+    with torch.inference_mode():
+        predictions = model.predict_step(x, y, embed_opt=embed_opt)
+    columns = {key: value.detach().cpu().tolist() for key, value in predictions.items()}
+    if dictionary:
+        columns["y"] = y.detach().cpu().tolist()
+        columns.update({key: value.tolist() for key, value in batch["catalog"].items()})
+    else:
+        columns["id"] = (
+            spec_id.detach().cpu().numpy() if hasattr(spec_id, "detach") else spec_id
+        )
+        columns["BESTOBJID"] = (
+            obj_id.detach().cpu().numpy() if hasattr(obj_id, "detach") else obj_id
+        )
+        columns["y"] = y.detach().cpu().tolist()
+        for key, value in [
+            ("z", z),
+            ("ra", ra),
+            ("dec", dec),
+            ("mask_ratio", mask_ratio),
+        ]:
+            columns[key] = value.detach().cpu().numpy()
+    return columns
+
+
+def run_embedding(cfg, *, shard_batches=False, require_checkpoint=False):
+    """Embed supplied splits, preserving their columns and established file layout.
+
+    Original runs write one compressed embeddings.parquet per split. Retrained
+    runs use numbered batch shards. Neither path creates or changes data splits.
+    """
+    seed_everything(cfg.seed, workers=True)
+    data = hydra.utils.instantiate(cfg.data.loader)
+    data.setup()
+    methods = {
+        "test": data.test_dataloader,
+        "train": data.train_dataloader,
+        "val": data.val_dataloader,
+    }
+    if set(cfg.splits) - methods.keys():
+        raise ValueError(
+            f"Unknown embedding splits: {sorted(set(cfg.splits) - methods.keys())}"
+        )
+    loaders = {name: methods[name]() for name in cfg.splits}
+    if require_checkpoint and not cfg.lightning_loader.get("ckpt_path"):
+        raise ValueError("Supply an explicit flow_checkpoint path.")
+    cfg, model_id, _ = create_lightning_loader(cfg)
+    model = hydra.utils.instantiate(cfg.lightning_loader)
+    for name in methods:
+        if name not in loaders:
+            continue
+        path = Path(cfg.paths.embed_dir) / str(model_id) / name
+        writer = None
+        if not shard_batches:
+            path.mkdir(parents=True, exist_ok=True)
+        try:
+            for index, batch in enumerate(loaders[name]):
+                if cfg.batch_limit is not None and index >= cfg.batch_limit:
+                    break
+                table = pa.table(_columns(model, batch, cfg.embed_opt))
+                if shard_batches:
+                    path.mkdir(parents=True, exist_ok=True)
+                    pq.write_table(table, path / f"{index}.parquet")
+                else:
+                    if writer is None:
+                        writer = pq.ParquetWriter(
+                            path / "embeddings.parquet",
+                            table.schema,
+                            compression="zstd",
+                        )
+                    writer.write_table(table)
+        finally:
+            if writer is not None:
+                writer.close()
+        log.info("Finished embedding split %s", name)
 
 
 @hydra.main(
@@ -20,112 +105,7 @@ log = logging.getLogger(__name__)
     config_name="experiment/spender_I_flow/embed",
 )
 def main(cfg):
-    """The main inference function."""
-    seed_everything(cfg.seed, workers=True)
-
-    try:
-        data = hydra.utils.instantiate(cfg.data.loader)
-        data.setup()
-        split_dataloaders = {
-            "test": {"loader": data.test_dataloader, "call": False},
-            "train": {"loader": data.train_dataloader, "call": False},
-            "val": {"loader": data.val_dataloader, "call": False},
-        }
-
-        for split in cfg.splits:
-            split_dataloaders[split]["dataloader"] = split_dataloaders[split][
-                "loader"
-            ]()
-            split_dataloaders[split]["call"] = True
-
-        msg = f"Data loaders instantiated: {split_dataloaders!s}"
-        log.info(msg)
-
-    except Exception as e:
-        msg = f"Error instantiating data loaders: {e}"
-        log.error(msg)
-        raise e
-
-    try:
-        cfg, model_id, job_id = create_lightning_loader(cfg)
-        print(f"cfg: {cfg}. Model ID: {model_id}. Job ID: {job_id}")
-        lightning_loader = hydra.utils.instantiate(cfg.lightning_loader)
-        print(lightning_loader)
-        msg = "Lightning loader instantiated."
-        log.info(msg)
-    except Exception as e:
-        msg = f"Error instantiating lightning loader: {e}"
-        log.error(msg)
-        raise e
-
-    for name, split in split_dataloaders.items():
-        if not split["call"]:
-            continue
-
-        path = Path(cfg.paths.embed_dir) / str(model_id) / name
-        path.mkdir(parents=True, exist_ok=True)
-
-        writer = None
-
-        try:
-            for idx, batch in enumerate(split["dataloader"]):
-                if cfg.batch_limit is not None and idx >= cfg.batch_limit:
-                    break
-
-                X, y, spec_id, obj_id, ra, dec, z, mask_ratio = batch
-
-                with torch.inference_mode():
-                    predictions = lightning_loader.predict_step(
-                        X=X,
-                        y=y,
-                        embed_opt=cfg.embed_opt,
-                    )
-
-                data = {
-                    k: v.detach().cpu().tolist()
-                    for k, v in predictions.items()
-                }
-
-                data["id"] = (
-                    spec_id.detach().cpu().numpy()
-                    if hasattr(spec_id, "detach")
-                    else spec_id
-                )
-                data["BESTOBJID"] = (
-                    obj_id.detach().cpu().numpy()
-                    if hasattr(obj_id, "detach")
-                    else obj_id
-                )
-
-                # conditioning values as fed to the flow (e.g. standardised NORM)
-                data["y"] = y.detach().cpu().tolist()
-                data["z"] = z.detach().cpu().numpy()
-                data["ra"] = ra.detach().cpu().numpy()
-                data["dec"] = dec.detach().cpu().numpy()
-                data["mask_ratio"] = mask_ratio.detach().cpu().numpy()
-
-                table = pa.table(data)
-
-                if writer is None:
-                    writer = pq.ParquetWriter(
-                        path / "embeddings.parquet",
-                        table.schema,
-                        compression="zstd",
-                    )
-
-                writer.write_table(table)
-
-        except Exception as e:
-            msg = f"Error creating embeddings for split {name}: {e}"
-            log.error(msg)
-            raise
-
-        finally:
-            if writer is not None:
-                writer.close()
-
-    log.info("Inference complete.")
-    return
+    return run_embedding(cfg)
 
 
 if __name__ == "__main__":

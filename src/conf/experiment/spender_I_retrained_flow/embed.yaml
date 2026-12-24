@@ -1,0 +1,33 @@
+# @package _global_
+# Embed spectra with a trained retrained-Spender flow: orig (frozen encoder
+# latents), cond and uncond (flow outputs).
+defaults:
+  - train
+  - _self_
+
+# Mandatory: the flow checkpoint to embed with, e.g.
+# ${paths.experiment_path}/ckpts/last.ckpt of the matching flow run.
+flow_checkpoint: ???
+
+lightning_loader:
+  ckpt_path: ${flow_checkpoint}
+
+# Embed the validation split by default. For all three existing splits, pass
+# 'splits=[train,val,test]'; for test embeddings only, pass 'splits=[test]'.
+splits:
+  - val
+
+embed_opt:
+  - orig
+  - cond
+  - uncond
+
+batch_limit: null
+
+paths:
+  # embed.py appends {checkpoint stem}/{split}/
+  embed_dir: ${paths.experiment_path}/embeddings/${arm}/
+
+data:
+  loader:
+    shuffle: false

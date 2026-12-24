@@ -1,0 +1,6 @@
+meta:
+  data_name: sdss_II
+  experiment_id: 7
+  experiment_name: spender_I_retrained_flow_${run_label}_${arm}
+  description: Conditional flow on a frozen Spender I retrained on the matching sample.
+  version: 1.0

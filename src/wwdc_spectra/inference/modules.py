@@ -69,6 +69,14 @@ def wandb_format(embeddings, x_ds):
 
 
 def create_lightning_loader(cfg):
+    named = cfg.lightning_loader.get("ckpt_path")
+    if named:
+        path = Path(named)
+        if not path.is_file():
+            raise FileNotFoundError(f"Named checkpoint {named} does not exist.")
+        return cfg, path.stem, None
+    if "flow_checkpoint" in cfg:
+        raise ValueError("Supply an explicit flow_checkpoint path.")
     ckpt_dir = Path(cfg.paths.ckpt_dir)
     ckpt_files = get_ckpt_files(ckpt_dir)
     current_job_num = int(HydraConfig.get().job.num)

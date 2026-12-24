@@ -18,7 +18,7 @@ echo "Job ID: $SLURM_JOB_ID"
 source $DATA/venvs/wwdc_spectra/bin/activate
 
 # MAG values
-mags=(-24.0) # -21.0 -21.2 -21.4 -21.6 -21.8 -22.0 -22.5 -23.0 
+mags=(-24.0) # -21.0 -21.2 -21.4 -21.6 -21.8 -22.0 -22.5 -23.0
 mag=${mags[$SLURM_ARRAY_TASK_ID]}
 
 echo "Task ID: $SLURM_ARRAY_TASK_ID mags: $mag"

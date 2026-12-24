@@ -1,0 +1,46 @@
+# @package _global_
+defaults:
+  - /data/sdss_retraining
+  - /trainer/gpu
+  - /logger/wandb
+  - /logger/csv
+  - /paths/default
+  - /hydra/default
+  - model
+  - meta
+  - override /hydra/launcher: basic
+  - _self_
+
+seed: 42
+arm: volume
+run_label: pilot_v1
+sample_dir: ${oc.env:DATA_ROOT}/sdss_II/spender_I_volume_samples_v1
+architecture_checkpoint: ${oc.env:HOME}/.cache/torch/hub/checkpoints/spender.sdss.paperI-08798cbc.pt
+# Keep the final held-out set sealed while selecting training settings.
+test_after_fit: false
+test_checkpoint: best
+
+paths:
+  experiment_path: ${paths.data_dir}/${meta.data_name}/${meta.experiment_name}/seed_${seed}
+
+trainer:
+  devices: 1
+  precision: 32-true
+  max_epochs: 100
+  log_every_n_steps: 25
+
+logger:
+  wandb:
+    group: spender_I_volume_limited_${run_label}
+    name: encoder_${arm}_seed${seed}
+    id: ${meta.experiment_name}_seed${seed}
+    tags: [spender_I, encoder, "${arm}", "${run_label}"]
+  csv:
+    name: encoder_${arm}_seed${seed}
+
+hydra:
+  job:
+    chdir: false
+  sweeper:
+    params:
+      seed: 42

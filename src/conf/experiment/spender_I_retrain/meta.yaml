@@ -1,0 +1,6 @@
+meta:
+  data_name: sdss_II
+  experiment_id: 6
+  experiment_name: spender_I_retrain_${run_label}_${arm}
+  description: Randomly initialised Spender I on volume-limited.
+  version: 1.0

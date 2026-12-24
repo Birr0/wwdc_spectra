@@ -1,0 +1,30 @@
+# @package _global_
+# Volume-limited data preparation
+defaults:
+  - _self_
+
+sample_dir: ${oc.env:DATA_ROOT}/sdss_II/spender_I_volume_samples_v1
+hub_cache: ${oc.env:HOME}/.cache/huggingface/hub
+clash_csv: ${hydra:runtime.cwd}/src/wwdc_spectra/data/sdss_II_resources/sdss_first_mjd_clashes.csv
+
+preparation:
+  _target_: wwdc_spectra.data.sdss_retraining.prepare_samples
+  raw_path: ${oc.env:DATA_ROOT}/sdss/sdss_II_catalog
+  crossmatch_dir: ${hub_cache}/datasets--Birr001--VACG_raw_cross_match/snapshots/a7fd663496aad2dc249c0f025dbdecce57e8e1cf/data
+  magnitude_dir: ${hub_cache}/datasets--Birr001--kcorrect_VAC/snapshots/365d3e63fe4edbc3464bac51823258a2cc8564bf/data
+  clash_csv: ${clash_csv}
+  output_dir: ${sample_dir}
+  zmax: 0.15
+  apparent_limit: 17.77
+  h0: 100.0
+  omega_m: 0.30
+  z_tolerance: 0.0001
+  max_mask_ratio: 0.5
+  workers: 4
+  exclude_mispaired: true # remove mislabelled spectra with mislabelled redshif.
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: ${oc.env:DATA_ROOT}/sdss_II/spender_I_preparation_logs/${now:%Y-%m-%d_%H-%M-%S}
