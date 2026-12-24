@@ -8,7 +8,7 @@ from spender import SpectrumAutoencoder
 from spender.data.sdss import SDSS
 from torch import nn
 
-from wwdc_spectra.data.sdss_retraining import file_sha256
+from wwdc_spectra.file_utils import file_sha256
 
 
 def build_spender_i(

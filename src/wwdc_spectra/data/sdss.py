@@ -7,6 +7,8 @@ from torch.utils.data import Dataset
 from spender.instrument import get_skyline_mask
 from spender.util import interp1d
 
+from wwdc_spectra.data.spectrum_preparation import prepare_spectrum
+
 load_dotenv()
 RAW_DATA_DIR = os.getenv("DATA_ROOT") + "/sdss/"
 DATA_DIR = os.getenv("DATA_ROOT") + "/sdss/sdss_II_catalog"
@@ -97,116 +99,15 @@ class SDSS(Dataset):
         # simple check of the path.
         return os.path.exists(DATA_DIR)
 
-    def prepare_spectrum(
-        self,
-        flux,
-        ivar,
-        wavelengths,
-        mask,
-        z,
-    ):
-        """Prepare spectrum for analysis
+    def prepare_spectrum(self, flux, ivar, wavelengths, mask, z):
+        """Delegate to the shared original SDSS preprocessing.
 
-        This method creates an extended mask, using the original SDSS `and_mask` and
-        the skyline mask of the instrument. The weights for all masked regions is set to
-        0, but the spectrum itself is not altered.
-
-        The spectrum and weights are then cast into a fixed-format data vector, which
-        standardizes the variable wavelengths of each observation.
-
-        A normalization is computed as the median flux in the relatively flat region
-        between restframe 5300 and 5850 A. The spectrum is divided by this factor, the weights
-        are muliplied with the square of this factor.
-
-        Parameter
-        ---------
-        flux: float
-            Spectra flux
-        ivar: float
-            Invariance variance of spectrum
-        wavelengths: float
-            Wavelengths for each flux measurement
-        mask: bool
-            Masks for flux measurements
-        z: float
-            Redshift of the spectrum
-        z_err: float
-            Uncertainity in redshift.
-
-
-        Returns
-        -------
-        spec: `torch.tensor`, shape (L, )
-            Normalized spectrum
-        w: `torch.tensor`, shape (L, )
-            Inverse variance weights of normalized spectrum
-        norm: `torch.tensor`, shape (1, )
-            Flux normalization factor
-        z: `torch.tensor`, shape (1, )
-            Redshift (only returned when argument z=None)
-        zerr: `torch.tensor`, shape (1, )
-            Redshift error (only returned when argument z=None)
+        Return normalised flux, inverse variance, normalisation, rest-frame
+        wavelengths and redshift. This wrapper applies no sample-quality cuts.
         """
-
-        loglam = torch.log10(torch.tensor(wavelengths))
-        flux = torch.tensor(
-            flux, dtype=torch.float32
-        )  # np.array(obj["spectrum"]["flux"])
-
-        _flux_nan = flux.isnan()
-
-        ivar = torch.tensor(
-            ivar, dtype=torch.float32
-        )  # np.array(obj["spectrum"]["ivar"])
-        ivar[mask] = 0
-
-        # loglam is subset of _wave_obs, need to insert into extended tensor
-        L = len(self._wave_obs)
-        start = int(
-            torch.round((loglam[0] - torch.log10(self._wave_obs[0]).item()) / 0.0001)
+        return prepare_spectrum(
+            flux, ivar, wavelengths, mask, z, self._wave_obs, self._skyline_mask
         )
-        if start < 0:
-            flux = flux[-start:]
-            ivar = ivar[-start:]
-            end = min(start + len(loglam), L)
-            start = 0
-        else:
-            end = min(start + len(loglam), L)
-        spec = torch.zeros(L)
-        w = torch.zeros(L)
-
-        spec[start:end] = flux
-        w[start:end] = ivar
-
-        # remove regions around skylines
-        w[self._skyline_mask] = 0
-
-        # normalize spectrum:
-        # for redshift invariant encoder: select norm window in restframe
-        wave_rest = self._wave_obs / (1 + z)
-        # flatish region that is well observed out to z ~ 0.5
-        sel = (w > 0) & (wave_rest > 5300) & (wave_rest < 5850)
-        if sel.count_nonzero() == 0:
-            norm = torch.tensor(0)
-        else:
-            norm = torch.median(spec[sel])
-        # remove spectra (from training) for which no valid norm could be found
-        if not torch.isfinite(norm):
-            norm = 0
-        else:
-            spec /= norm
-        w *= norm**2
-
-        # This is required to remove NaNs from the spectrum, if present.
-        # Otherwise, the loss is poisioned.
-        finite_spec = torch.isfinite(spec)
-        finite_w = torch.isfinite(w)
-        good = finite_spec & finite_w
-        # zero spectrum where non-finite; zero weights where either is bad
-        spec = torch.where(finite_spec, spec, torch.zeros_like(spec))
-        w = torch.where(good, w, torch.zeros_like(w))
-
-        return spec, w, norm, wave_rest, z
 
     def normalisation_condition(self, norm):
         """Use the actual preprocessing factor, with training-only log scaling."""
