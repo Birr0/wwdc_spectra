@@ -7,7 +7,7 @@ from hydra.core.hydra_config import HydraConfig
 from lightning.pytorch import seed_everything
 from omegaconf import OmegaConf
 
-from wwdc_spectra.training.retraining_modules import track_weights
+from wwdc_spectra.training.modules import track_weights
 
 log = logging.getLogger(__name__)
 
