@@ -50,33 +50,35 @@ def target_rows(frame: pd.DataFrame, target: str) -> tuple[pd.DataFrame, np.ndar
         Flux targets are in log10 units; other targets retain their supplied
         units.
     """
-    y = frame[target].to_numpy(dtype=float) # load to numpy
-    keep = np.isfinite(y) & (y != -9999.0) # filter for removing non-finite and sentiel (i.e., mask/-9999.0) rows
+    y = frame[target].to_numpy(dtype=float)  # load to numpy
+    keep = np.isfinite(y) & (
+        y != -9999.0
+    )  # filter for removing non-finite and sentiel (i.e., mask/-9999.0) rows
     if target.endswith("_flux"):
-        keep &= y > 0 # keep positive fluxes only
+        keep &= y > 0  # keep positive fluxes only
     rows = frame.loc[keep].reset_index(drop=True)
     y = y[keep]
     if target.endswith("_flux"):
-        y = np.log10(y) # log10 flux values for scale
+        y = np.log10(y)  # log10 flux values for scale
     return rows, y
 
 
 def matrix(frame: pd.DataFrame, arm: str) -> np.ndarray:
-    """Build the NumPy input array for the selected representation, 
+    """Build the NumPy input array for the selected representation,
     optionally adding redshift and flux normalisation.
 
     Parameters
     ----------
     frame : pandas.DataFrame
         Rows from a single split (i.e, train or val or test), containing equally shaped
-        embeddings in the column selected by ``arm`` (i.e., what representation). 
-        Redshift-supplied arms also require a numeric ``z`` column for appending. 
+        embeddings in the column selected by ``arm`` (i.e., what representation).
+        Redshift-supplied arms also require a numeric ``z`` column for appending.
         Values must be finite and convertible to floats.
     arm : str
         Representation to use: ``orig``, ``uncond``, ``cond``, ``orig+z``,
         or ``cond+z``. The ``+z`` variants append redshift to the selected
-        embedding. Appending ``+flux`` to any arm adds log10 of the Spender normalisation 
-        factor from ``norm`` as the final predictor; the spectra are normalised prior 
+        embedding. Appending ``+flux`` to any arm adds log10 of the Spender normalisation
+        factor from ``norm`` as the final predictor; the spectra are normalised prior
         to encoding so this is important for flux-dependent quantities.
 
     Returns
@@ -99,16 +101,18 @@ def matrix(frame: pd.DataFrame, arm: str) -> np.ndarray:
         raise ValueError(f"Unknown representation: {arm}")
     if "z" in arm.split("+")[1:] and "z" not in frame:
         raise ValueError("A z column is required for redshift-supplied predictors")
-    base = arm.split("+")[0] # extract representation name
-    x = np.stack(frame[base].to_numpy()).astype(float) # process all embeddings to a numpy array
+    base = arm.split("+")[0]  # extract representation name
+    x = np.stack(frame[base].to_numpy()).astype(
+        float
+    )  # process all embeddings to a numpy array
     x = x.reshape(len(frame), -1)
     if "z" in arm.split("+")[1:]:
-        x = np.column_stack((x, frame["z"].to_numpy(dtype=float))) # append redshift
+        x = np.column_stack((x, frame["z"].to_numpy(dtype=float)))  # append redshift
     if "flux" in arm.split("+")[1:]:
         norm = frame["norm"].to_numpy(dtype=float)
         if not (np.isfinite(norm) & (norm > 0)).all():
             raise ValueError("Flux normalisation must be finite and strictly positive")
-        x = np.column_stack((x, np.log10(norm))) # append flux
+        x = np.column_stack((x, np.log10(norm)))  # append flux
     if not np.isfinite(x).all():
         message = f"Non-finite features in {arm}"
         raise ValueError(message)
@@ -163,12 +167,12 @@ def fit_and_score(
         was exhausted without triggering early stopping. Test metrics use
         the supplied target units, including log10 units for fluxes.
     """
-    x_train, x_test = matrix(train, arm), matrix(test, arm) 
-    # create the training and test matrices
-    xs = StandardScaler().fit(x_train) 
-    x_train, x_test = xs.transform(x_train), xs.transform(x_test) # scale train/test
-    x_validation = xs.transform(matrix(validation, arm)) # scale val
-    ys = StandardScaler().fit(y_train.reshape(-1, 1)) # standard scale y
+    x_train, x_test = matrix(train, arm), matrix(test, arm)
+    # create the training and test matrices
+    xs = StandardScaler().fit(x_train)
+    x_train, x_test = xs.transform(x_train), xs.transform(x_test)  # scale train/test
+    x_validation = xs.transform(matrix(validation, arm))  # scale val
+    ys = StandardScaler().fit(y_train.reshape(-1, 1))  # standard scale y
 
     linear = LinearRegression().fit(x_train, y_train)
     linear_pred = linear.predict(x_test)
@@ -182,7 +186,7 @@ def fit_and_score(
     )
     if max_iter < 1:
         raise ValueError("max_iter must be positive")
-    
+
     scaled_train = ys.transform(y_train.reshape(-1, 1)).ravel()
     scaled_validation = ys.transform(y_validation.reshape(-1, 1)).ravel()
     best_score = -np.inf
@@ -207,9 +211,7 @@ def fit_and_score(
             stopped = True
             break
     mlp.coefs_, mlp.intercepts_ = best_weights
-    mlp_pred = ys.inverse_transform(
-        mlp.predict(x_test).reshape(-1, 1)
-    ).ravel()
+    mlp_pred = ys.inverse_transform(mlp.predict(x_test).reshape(-1, 1)).ravel()
     hit_cap = not stopped
 
     return {
@@ -254,7 +256,7 @@ def validate_frame(frame: pd.DataFrame, *, targets=TARGETS, arms=ARMS) -> None:
     if unknown:
         raise ValueError(f"Unknown representations: {sorted(unknown)}")
     if "z_x" in targets:
-        raise ValueError("Use the prepared embedding-redshift column 'z', not 'z_x'") 
+        raise ValueError("Use the prepared embedding-redshift column 'z', not 'z_x'")
     required = {"sid", "z", *targets, *(arm.split("+")[0] for arm in arms)}
     if any("flux" in arm.split("+")[1:] for arm in arms):
         required.add("norm")
@@ -322,7 +324,7 @@ def run_comparison(
     """
     targets, arms = tuple(targets), tuple(arms)
     for frame in (train, validation, test):
-        validate_frame(frame, targets=targets, arms=arms) # check the df
+        validate_frame(frame, targets=targets, arms=arms)  # check the df
     splits = {"training": train, "validation": validation, "test": test}
     names = list(splits)
     for i, name in enumerate(names):
@@ -330,7 +332,7 @@ def run_comparison(
             if set(splits[name].sid) & set(splits[other].sid):
                 raise ValueError(f"{name} and {other} spectrum IDs overlap")
     rows = []
-    with threadpool_limits(limits=1): 
+    with threadpool_limits(limits=1):
         for target in targets:
             tr, yt = target_rows(train, target)
             va, yv = target_rows(validation, target)
@@ -343,8 +345,7 @@ def run_comparison(
                 for seed in seeds:
                     rows.append(
                         fit_and_score(
-                            tr, va, te, yt, yv, ye, 
-                            target, arm, seed, max_iter
+                            tr, va, te, yt, yv, ye, target, arm, seed, max_iter
                         )
                     )
     return pd.DataFrame(rows)

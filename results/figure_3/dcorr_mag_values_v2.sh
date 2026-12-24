@@ -5,8 +5,8 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=64G                 
-#SBATCH --time=24:00:00            
+#SBATCH --mem=64G
+#SBATCH --time=24:00:00
 
 # Define your parameter arrays
 z_lims=("0.100" "0.105" "0.110" "0.115" "0.120" "0.125" "0.130" "0.135" "0.140" "0.145" "0.150")

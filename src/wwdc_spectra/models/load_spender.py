@@ -873,11 +873,11 @@ if __name__ == "__main__":
         wave_rest,
         n_latent=10,
         act=(
-            SpeculatorActivation(64), 
-            SpeculatorActivation(256), 
-            SpeculatorActivation(1024), 
+            SpeculatorActivation(64),
+            SpeculatorActivation(256),
+            SpeculatorActivation(1024),
             SpeculatorActivation(
-                len(wave_rest), 
+                len(wave_rest),
                 plus_one=True
             )
         )
@@ -916,7 +916,7 @@ if __name__ == "__main__":
 
     with initialize(version_base=None, config_path="../../../src/conf/"):
         cfg = compose(config_name="experiment/spender_I_flow/train")
-        
+
     #train_dset = instantiate(cfg.data.train_dataset)
     loader = instantiate(cfg.data.loader)
     loader.setup()

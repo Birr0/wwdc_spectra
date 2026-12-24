@@ -227,7 +227,7 @@ def prepare_split(
 
 
 def join_norm(frame, source):
-    """Match by spectrum ID to get the norm (flux values) for each spectrum, 
+    """Match by spectrum ID to get the norm (flux values) for each spectrum,
     preserving row order and checking redshift.
 
     Parameters
@@ -250,7 +250,7 @@ def join_norm(frame, source):
     """
     merged = frame.merge(
         source, on="sid", how="left", validate="one_to_one", sort=False
-    ) # join flux and data tables
+    )  # join flux and data tables
     if not np.array_equal(merged.sid, frame.sid):
         raise ValueError("Join changed row order")
     if merged.z_source.isna().any():
@@ -297,17 +297,21 @@ def normalisation_source(split, volume_samples=None):
         and dataset fingerprint. Saved in the preparation manifest.
     """
     if volume_samples is not None:
-        samples = pd.read_parquet(volume_samples).rename(columns={"arm": "sample_type"}) # rename column to stop confusion with embedding arm type
+        samples = pd.read_parquet(volume_samples).rename(
+            columns={"arm": "sample_type"}
+        )  # rename column to stop confusion with embedding arm type
         subset = samples.loc[
             (samples.split == split) & (samples.sample_type == "volume")
         ]
-        source = subset[["sid", "Z", "norm"]].rename(columns={"Z": "z_source"}) # load the norm values
+        source = subset[["sid", "Z", "norm"]].rename(
+            columns={"Z": "z_source"}
+        )  # load the norm values
         metadata = {
             "path": str(volume_samples.resolve()),
             "sha256": sha256(volume_samples),
         }
     else:
-        # Provide norms for the full SDSS sample if volume-limited is not requested 
+        # Provide norms for the full SDSS sample if volume-limited is not requested
         import os
         import sys
 

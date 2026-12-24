@@ -68,7 +68,7 @@ Training is driven by Hydra. The entry point is `src/wwdc_spectra/training/train
 srun python src/wwdc_spectra/training/train.py -cn "experiment/{experiment_name}/train" hydra/launcher={launch_config}
 ```
 
-The flow matching model learns a conditional velocity field over the latent space of a pretrained Spender encoder. 
+The flow matching model learns a conditional velocity field over the latent space of a pretrained Spender encoder.
 
 | Model | Description |
 |---|---|
