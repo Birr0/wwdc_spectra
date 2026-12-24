@@ -38,7 +38,7 @@ def main(cfg):
     unknown = set(cfg.splits) - loader_methods.keys()
     if unknown:
         raise ValueError(f"Unknown embedding splits: {sorted(unknown)}")
-    # Build the requested loaders before model initialisation, as in the original runner.
+    # Build the requested loaders before model initialisation.
     loaders = {name: loader_methods[name]() for name in cfg.splits}
     cfg, model_id, _ = create_lightning_loader(cfg)
     model = hydra.utils.instantiate(cfg.lightning_loader)
