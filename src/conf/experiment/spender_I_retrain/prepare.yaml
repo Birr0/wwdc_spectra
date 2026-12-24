@@ -1,5 +1,5 @@
 # @package _global_
-# Explicit preparation only: no model training and no W&B run.
+# Volume-limited data preparation
 defaults:
   - _self_
 
