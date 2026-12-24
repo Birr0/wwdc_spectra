@@ -1,12 +1,8 @@
-"""Explicit sample preparation and cached spectra for Spender I retraining.
+"""Volume-limited sample preparation and cached spectra for Spender I retraining."""
 
-Preparation is a separate, manually launched Hydra stage. Constructing a training
-dataset never downloads, prepares, selects, or changes the sample.
-"""
-
-import hashlib
 import json
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 
@@ -18,16 +14,13 @@ from datasets import load_from_disk
 from spender.data.sdss import SDSS as SpenderSDSS
 from torch.utils.data import Dataset
 
+from wwdc_spectra.data.spectrum_preparation import prepare_spectrum
+
+# Retain the old import path for existing analysis scripts.
+from wwdc_spectra.file_utils import file_sha256 as file_sha256
+
 SPLITS = ("train", "val", "test")
-_RAW = None
-
-
-def file_sha256(path):
-    h = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+_RAW = None  # variable to hold dataset inside each worker process
 
 
 def numeric_ids(series):
@@ -41,50 +34,28 @@ def _init_worker(raw_path):
 
 
 def _prepare_row(record):
+    """Prepare one source row and apply the retraining sample-quality cuts."""
     split, row, z, max_mask_ratio = record
     spectrum = _RAW[split][int(row)]["spectrum"]
-    wave = np.asarray(spectrum["lambda"], dtype=np.float64)
-    flux = np.asarray(spectrum["flux"], dtype=np.float32)
-    ivar = np.asarray(spectrum["ivar"], dtype=np.float32).copy()
-    mask = np.asarray(spectrum["mask"], dtype=bool)
-    if not (wave.shape == flux.shape == ivar.shape == mask.shape):
-        raise ValueError("Spectrum array lengths differ")
-    # The Hub catalogue pads each spectrum to a fixed length with lambda = -1,
-    # ivar = 0 and the last flux value repeated. Spender reads unpadded FITS, so
-    # cut at the first invalid wavelength rather than copy the padding in.
-    invalid = ~(wave > 0)
-    n = int(invalid.argmax()) if invalid.any() else len(wave)
-    if n == 0:
-        raise ValueError("Invalid wavelength grid")
-    flux, ivar, mask = flux[:n], ivar[:n], mask[:n]
-    # As spender.data.sdss.SDSS.prepare_spectrum: bitmask plus tiny ivar, then
-    # place the contiguous log-lambda array on the grid from its first bin.
-    ivar[mask | (ivar <= 1e-6)] = 0
-    grid = SpenderSDSS._wave_obs.numpy()
-    start = int(np.around((np.log10(wave[0]) - np.log10(float(grid[0]))) / 0.0001))
-    if start < 0:
-        flux, ivar = flux[-start:], ivar[-start:]
-        start = 0
-    end = min(start + len(flux), len(grid))
-    x = np.zeros(len(grid), dtype=np.float32)
-    w = np.zeros_like(x)
-    x[start:end], w[start:end] = flux[: end - start], ivar[: end - start]
-    w[SpenderSDSS._skyline_mask.numpy()] = 0
-    valid = np.isfinite(x) & np.isfinite(w) & (w > 0)
-    w[~valid] = 0
-    rest = grid / (1 + z)
-    norm_pixels = valid & (rest > 5300) & (rest < 5850)
-    norm = (
-        float(torch.median(torch.from_numpy(x[norm_pixels])))
-        if norm_pixels.any()
-        else 0.0
+    flux, weight, norm, _, _ = prepare_spectrum(
+        spectrum["flux"],
+        spectrum["ivar"],
+        spectrum["lambda"],
+        spectrum["mask"],
+        z,
+        SpenderSDSS._wave_obs,
+        SpenderSDSS._skyline_mask,
     )
-    mask_ratio = float(1 - valid.mean())
-    ok = bool(np.isfinite(norm) and norm > 0 and mask_ratio <= max_mask_ratio)
-    if ok:
-        x = np.where(np.isfinite(x), x / norm, 0).astype(np.float32)
-        w *= norm**2
-        ok = bool(np.isfinite(x).all() and np.isfinite(w).all())
+
+    mask_ratio = float((weight == 0).sum() / len(weight))
+    x, w, norm = flux.numpy(), weight.numpy(), float(norm)
+    ok = bool(
+        np.isfinite(norm)
+        and norm > 0
+        and mask_ratio <= max_mask_ratio
+        and np.isfinite(x).all()
+        and np.isfinite(w).all()
+    )
     if not ok:
         x[:] = 0
         w[:] = 0
@@ -157,9 +128,7 @@ def select_candidates(
     counts["catalogue_quality"] = frame.groupby("split").size().to_dict()
     if exclude_mispaired:
         # Rows the MMU builder read from the wrong plugging (first-MJD clash), as
-        # replayed from specObj by check_mjd_clashes.py. Exact rows, not whole plates:
-        # the first plugging on an affected plate was read correctly. Read as uint64
-        # because the list's eBOSS IDs overflow int64.
+        # using check_mjd_clashes.py.
         clashes = pd.read_csv(
             clash_csv,
             usecols=["stored_specobjid"],
@@ -168,7 +137,6 @@ def select_candidates(
         listed = np.isin(frame.sid.to_numpy(dtype=np.uint64), clashes.stored_specobjid)
         frame = frame.loc[~listed].copy()
     counts["identity_exclusions"] = frame.groupby("split").size().to_dict()
-    # Retain the existing catalogue-ID policy; proximity is not evidence of identity.
     shared = frame.groupby("VAC_ID").split.nunique()
     frame = frame.loc[~frame.VAC_ID.isin(shared[shared > 1].index)]
     frame = frame.sort_values("sid").drop_duplicates("VAC_ID")
@@ -199,11 +167,7 @@ def prepare_samples(
     workers=4,
     exclude_mispaired=True,
 ):
-    """Prepare only volume-limited spectra, preserving the existing split membership.
-
-    Never overwrite an existing preparation. The ``arm=volume`` label is retained
-    for compatibility with saved encoder checkpoint metadata.
-    """
+    """Prepare only volume-limited spectra, preserving the existing split membership."""
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
     raw, frame, counts, source_paths, magnitude_limit = select_candidates(
@@ -265,8 +229,35 @@ def prepare_samples(
             ):
                 raise ValueError(f"Cross-split overlap in {key}")
     selected.to_parquet(output / "samples.parquet", index=False)
+    training_z = selected.loc[selected.split == "train", "Z"].to_numpy(dtype=np.float32)
+    mean = float(training_z.mean())
+    std = float(training_z.std(ddof=0))
+    if (
+        not np.isfinite(training_z).all()
+        or not np.isfinite(mean)
+        or not np.isfinite(std)
+        or std <= 0
+    ):
+        raise ValueError(
+            "Training redshifts must be finite and have positive standard deviation"
+        )
+    sample_hash = file_sha256(output / "samples.parquet")
     audit = {
+        "redshift_scaling": {
+            "mean": mean,
+            "std": std,
+            "fit_split": "train",
+            "ddof": 0,
+            "dtype": "float32",
+            "rows": len(training_z),
+            "samples_sha256": sample_hash,
+        },
         "raw_path": str(Path(raw_path).resolve()),
+        "preprocessing": {
+            "function": "wwdc_spectra.data.spectrum_preparation.prepare_spectrum",
+            "sha256": file_sha256(Path(__file__).with_name("spectrum_preparation.py")),
+            "convention": "original SDSS catalogue loader; finite padding retained",
+        },
         "raw_fingerprints": {split: raw[split]._fingerprint for split in SPLITS},
         "catalogues": {str(p): file_sha256(p) for p in source_paths},
         "clash_csv_sha256": file_sha256(clash_csv),
@@ -285,14 +276,8 @@ def prepare_samples(
         .size()
         .unstack()
         .to_dict("index"),
-        "samples_sha256": file_sha256(output / "samples.parquet"),
+        "samples_sha256": sample_hash,
         "cache_shape": shape,
-        "caveats": [
-            "Nominal paper magnitude cut; colour-dependent completeness not independently established.",
-            "The volume-limited sample requires NYU crossmatches and spectral quality cuts.",
-            "No positional grouping or proximity exclusion is applied.",
-            "Identity exclusions change the sample relative to the published analysis.",
-        ],
     }
     # Completion marker: datasets refuse to open a partial preparation.
     (output / "audit.json").write_text(json.dumps(audit, indent=2) + "\n")
@@ -302,6 +287,51 @@ def prepare_samples(
 def standardise(x, mean, std):
     """(x - mean) / std. A catalogue ``processing_fn``, used with ``_partial_``."""
     return (x - mean) / std
+
+
+def load_redshift_standardisation(sample_dir):
+    """Return a transform using the saved training-sample redshift statistics.
+
+    Parameters
+    ----------
+    sample_dir : str or pathlib.Path
+        Prepared sample directory containing samples.parquet and audit.json.
+        Preparation fits the mean and population standard deviation to the
+        final retained training rows, using float32 redshifts.
+
+    Returns
+    -------
+    functools.partial
+        The standardise function with the saved mean and std supplied. All
+        splits and inference use these values; this function never refits them.
+
+    Notes
+    -----
+    The sample fingerprint must match both the audit and the scaler record.
+    Older model configurations with explicit mean/std remain supported by
+    standardise; do not replace their scalers with newly calculated values.
+    """
+    root = Path(sample_dir)
+    audit = json.loads((root / "audit.json").read_text())
+    if "redshift_scaling" not in audit:
+        raise ValueError(
+            "No saved training redshift statistics. Prepare a new sample directory "
+            "for new training; use the saved explicit scaler for an existing model."
+        )
+    stats = audit["redshift_scaling"]
+    sample_hash = file_sha256(root / "samples.parquet")
+    if sample_hash != audit["samples_sha256"] or sample_hash != stats["samples_sha256"]:
+        raise ValueError("Redshift statistics do not match the prepared sample")
+    if (
+        stats["fit_split"] != "train"
+        or stats["ddof"] != 0
+        or stats["dtype"] != "float32"
+    ):
+        raise ValueError("Expected float32 training redshift statistics with ddof=0")
+    mean, std = float(stats["mean"]), float(stats["std"])
+    if not np.isfinite(mean) or not np.isfinite(std) or std <= 0:
+        raise ValueError("Invalid saved redshift standardisation")
+    return partial(standardise, mean=mean, std=std)
 
 
 class RetrainingSpectra(Dataset):
