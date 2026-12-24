@@ -66,3 +66,22 @@ def test_shared_preparation_uses_embedding_redshift_and_rejects_duplicates(tmp_p
     pd.concat([frame, frame]).to_parquet(path, index=False)
     with pytest.raises(ValueError, match="Duplicate"):
         prepare_split([path], catalogue, ["cond"], ["z"], 0.5)
+
+
+def test_fresh_volume_embedding_redshift_column(tmp_path):
+    """Fresh volume shards go directly into shared preparation without an adapter."""
+    path = tmp_path / "volume.parquet"
+    pd.DataFrame(
+        {
+            "id": [9007199254740993],
+            "Z": [0.1],
+            "y": [[-0.5]],
+            "mask_ratio": [0.2],
+            "cond": [np.arange(10, dtype=float)],
+        }
+    ).to_parquet(path, index=False)
+    catalogue = pd.DataFrame({"sid": [9007199254740993]})
+    selected, _ = prepare_split([path], catalogue, ["cond"], ["z"], 0.5)
+    assert selected.sid.tolist() == [9007199254740993]
+    assert selected.z.tolist() == [0.1]  # Raw Z, never the standardised condition y.
+    np.testing.assert_array_equal(selected.cond.iloc[0], np.arange(10))
