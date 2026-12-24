@@ -24,7 +24,6 @@ dependencies = [
     "kcorrect>=5.1.8",
     "lightning>=2.6.0",
     "natsort",
-    "pmlb>=1.0.1.post3",
     "polymathic-aion>=0.0.2",
     "pysr>=1.5.10",
     "python-dotenv>=1.2.1",
