@@ -28,18 +28,6 @@ class BaseModel(Protocol):
         ...
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 class ConditionalPrior(nn.Module):
     def __init__(self, cond_dim: int, hidden_dim: int, code_dim: int):
         super().__init__()

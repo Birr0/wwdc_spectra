@@ -61,20 +61,24 @@ def _prepare_row(record):
     # place the contiguous log-lambda array on the grid from its first bin.
     ivar[mask | (ivar <= 1e-6)] = 0
     grid = SpenderSDSS._wave_obs.numpy()
-    start = int(np.around((np.log10(wave[0]) - np.log10(float(grid[0]))) / .0001))
+    start = int(np.around((np.log10(wave[0]) - np.log10(float(grid[0]))) / 0.0001))
     if start < 0:
         flux, ivar = flux[-start:], ivar[-start:]
         start = 0
     end = min(start + len(flux), len(grid))
     x = np.zeros(len(grid), dtype=np.float32)
     w = np.zeros_like(x)
-    x[start:end], w[start:end] = flux[:end - start], ivar[:end - start]
+    x[start:end], w[start:end] = flux[: end - start], ivar[: end - start]
     w[SpenderSDSS._skyline_mask.numpy()] = 0
     valid = np.isfinite(x) & np.isfinite(w) & (w > 0)
     w[~valid] = 0
     rest = grid / (1 + z)
     norm_pixels = valid & (rest > 5300) & (rest < 5850)
-    norm = float(torch.median(torch.from_numpy(x[norm_pixels]))) if norm_pixels.any() else 0.
+    norm = (
+        float(torch.median(torch.from_numpy(x[norm_pixels])))
+        if norm_pixels.any()
+        else 0.0
+    )
     mask_ratio = float(1 - valid.mean())
     ok = bool(np.isfinite(norm) and norm > 0 and mask_ratio <= max_mask_ratio)
     if ok:
@@ -87,9 +91,18 @@ def _prepare_row(record):
     return x, w, norm, mask_ratio, ok
 
 
-def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
-                      zmax=.15, apparent_limit=17.77, h0=100., omega_m=.3,
-                      z_tolerance=1e-4, exclude_mispaired=True):
+def select_candidates(
+    raw_path,
+    crossmatch_dir,
+    magnitude_dir,
+    clash_csv,
+    zmax=0.15,
+    apparent_limit=17.77,
+    h0=100.0,
+    omega_m=0.3,
+    z_tolerance=1e-4,
+    exclude_mispaired=True,
+):
     """Return the proposed candidate selection without preparing or writing spectra."""
     raw = load_from_disk(str(raw_path))
     source_paths = []
@@ -101,17 +114,25 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
         paths = sorted(Path(directory).glob("*.parquet"))
         if not paths:
             raise FileNotFoundError(f"No cached catalogue files in {directory}")
-        tables.append(pd.concat([pd.read_parquet(p, columns=columns) for p in paths],
-                                ignore_index=True))
+        tables.append(
+            pd.concat(
+                [pd.read_parquet(p, columns=columns) for p in paths], ignore_index=True
+            )
+        )
         source_paths.extend(paths)
     cross, mags = tables
     cross["sid"] = numeric_ids(cross.object_id)
     cross = cross.loc[~cross.sid.duplicated(keep=False)]
-    cross = cross.merge(mags.rename(columns={"Z": "vac_z"}),
-                        on="VAC_ID", validate="many_to_one")
+    cross = cross.merge(
+        mags.rename(columns={"Z": "vac_z"}), on="VAC_ID", validate="many_to_one"
+    )
     frames = []
     for split in SPLITS:
-        frame = raw[split].select_columns(["object_id", "ra", "dec", "Z", "ZWARNING"]).to_pandas()
+        frame = (
+            raw[split]
+            .select_columns(["object_id", "ra", "dec", "Z", "ZWARNING"])
+            .to_pandas()
+        )
         frame["source_row"] = np.arange(len(frame))
         frame["split"] = split
         frame["sid"] = numeric_ids(frame.object_id)
@@ -120,21 +141,30 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
     if frame.sid.duplicated().any():
         raise ValueError("Raw spectrum IDs are not unique")
     counts = {"raw": frame.groupby("split").size().to_dict()}
-    frame = frame.merge(cross[["sid", "VAC_ID", "vac_z", "ABSMAG_r", "KCORRECT_r"]],
-                        on="sid", validate="one_to_one")
+    frame = frame.merge(
+        cross[["sid", "VAC_ID", "vac_z", "ABSMAG_r", "KCORRECT_r"]],
+        on="sid",
+        validate="one_to_one",
+    )
     counts["catalogue_match"] = frame.groupby("split").size().to_dict()
-    frame = frame.loc[(frame.Z > 0) & (frame.Z <= zmax)
-                      & frame.ABSMAG_r.between(-30, -10)
-                      & ((frame.Z - frame.vac_z).abs() <= z_tolerance)
-                      & ~frame.ZWARNING.astype(bool)].copy()
+    frame = frame.loc[
+        (frame.Z > 0)
+        & (frame.Z <= zmax)
+        & frame.ABSMAG_r.between(-30, -10)
+        & ((frame.Z - frame.vac_z).abs() <= z_tolerance)
+        & ~frame.ZWARNING.astype(bool)
+    ].copy()
     counts["catalogue_quality"] = frame.groupby("split").size().to_dict()
     if exclude_mispaired:
         # Rows the MMU builder read from the wrong plugging (first-MJD clash), as
         # replayed from specObj by check_mjd_clashes.py. Exact rows, not whole plates:
         # the first plugging on an affected plate was read correctly. Read as uint64
         # because the list's eBOSS IDs overflow int64.
-        clashes = pd.read_csv(clash_csv, usecols=["stored_specobjid"],
-                              dtype={"stored_specobjid": "uint64"})
+        clashes = pd.read_csv(
+            clash_csv,
+            usecols=["stored_specobjid"],
+            dtype={"stored_specobjid": "uint64"},
+        )
         listed = np.isin(frame.sid.to_numpy(dtype=np.uint64), clashes.stored_specobjid)
         frame = frame.loc[~listed].copy()
     counts["identity_exclusions"] = frame.groupby("split").size().to_dict()
@@ -143,7 +173,9 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
     frame = frame.loc[~frame.VAC_ID.isin(shared[shared > 1].index)]
     frame = frame.sort_values("sid").drop_duplicates("VAC_ID")
     counts["catalogue_id_deduplication"] = frame.groupby("split").size().to_dict()
-    magnitude_limit = float(apparent_limit - FlatLambdaCDM(H0=h0, Om0=omega_m).distmod(zmax).value)
+    magnitude_limit = float(
+        apparent_limit - FlatLambdaCDM(H0=h0, Om0=omega_m).distmod(zmax).value
+    )
     frame["volume"] = frame.ABSMAG_r <= magnitude_limit
     frame = frame.sort_values(["split", "source_row"]).reset_index(drop=True)
     if frame.empty:
@@ -152,10 +184,21 @@ def select_candidates(raw_path, crossmatch_dir, magnitude_dir, clash_csv,
     return raw, frame, counts, source_paths, magnitude_limit
 
 
-def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_dir,
-                    zmax=.15, apparent_limit=17.77, h0=100., omega_m=.3,
-                    z_tolerance=1e-4, max_mask_ratio=.5,
-                    workers=4, exclude_mispaired=True):
+def prepare_samples(
+    raw_path,
+    crossmatch_dir,
+    magnitude_dir,
+    clash_csv,
+    output_dir,
+    zmax=0.15,
+    apparent_limit=17.77,
+    h0=100.0,
+    omega_m=0.3,
+    z_tolerance=1e-4,
+    max_mask_ratio=0.5,
+    workers=4,
+    exclude_mispaired=True,
+):
     """Prepare only volume-limited spectra, preserving the existing split membership.
 
     Never overwrite an existing preparation. The ``arm=volume`` label is retained
@@ -164,9 +207,16 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
     raw, frame, counts, source_paths, magnitude_limit = select_candidates(
-        raw_path, crossmatch_dir, magnitude_dir, clash_csv, zmax=zmax,
-        apparent_limit=apparent_limit, h0=h0, omega_m=omega_m,
-        z_tolerance=z_tolerance, exclude_mispaired=exclude_mispaired,
+        raw_path,
+        crossmatch_dir,
+        magnitude_dir,
+        clash_csv,
+        zmax=zmax,
+        apparent_limit=apparent_limit,
+        h0=h0,
+        omega_m=omega_m,
+        z_tolerance=z_tolerance,
+        exclude_mispaired=exclude_mispaired,
     )
     frame = frame.loc[frame.volume].reset_index(drop=True)
     frame["cache_row"] = np.arange(len(frame))
@@ -176,11 +226,17 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
             raise ValueError(f"Empty volume-limited {split} sample")
     frame.to_parquet(output / "candidates.parquet", index=False)
     shape = (len(frame), len(SpenderSDSS._wave_obs))
-    x = np.lib.format.open_memmap(output / "flux.npy", mode="w+", dtype="float32", shape=shape)
-    w = np.lib.format.open_memmap(output / "weight.npy", mode="w+", dtype="float32", shape=shape)
+    x = np.lib.format.open_memmap(
+        output / "flux.npy", mode="w+", dtype="float32", shape=shape
+    )
+    w = np.lib.format.open_memmap(
+        output / "weight.npy", mode="w+", dtype="float32", shape=shape
+    )
     records = ((r.split, r.source_row, r.Z, max_mask_ratio) for r in frame.itertuples())
     quality = []
-    with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(str(raw_path),)) as pool:
+    with ProcessPoolExecutor(
+        workers, initializer=_init_worker, initargs=(str(raw_path),)
+    ) as pool:
         for i, (flux, weight, norm, mask_ratio, ok) in enumerate(
             pool.map(_prepare_row, records, chunksize=128)
         ):
@@ -190,17 +246,23 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
                 print(f"Prepared {i + 1}/{len(frame)} spectra", flush=True)
     x.flush()
     w.flush()
-    frame[["norm", "mask_ratio", "spectral_ok"]] = pd.DataFrame(quality, index=frame.index)
+    frame[["norm", "mask_ratio", "spectral_ok"]] = pd.DataFrame(
+        quality, index=frame.index
+    )
     frame.to_parquet(output / "spectral_quality.parquet", index=False)
     frame = frame.loc[frame.spectral_ok].copy()
     counts["spectral_quality"] = frame.groupby("split").size().to_dict()
     selected = frame.assign(arm="volume").reset_index(drop=True)
     for split in SPLITS:
         if not selected.split.eq(split).any():
-            raise ValueError(f"Empty volume-limited {split} sample after spectral quality cuts")
+            raise ValueError(
+                f"Empty volume-limited {split} sample after spectral quality cuts"
+            )
     for key in ("sid", "VAC_ID"):
         for a, b in combinations(SPLITS, 2):
-            if set(selected.loc[selected.split == a, key]) & set(selected.loc[selected.split == b, key]):
+            if set(selected.loc[selected.split == a, key]) & set(
+                selected.loc[selected.split == b, key]
+            ):
                 raise ValueError(f"Cross-split overlap in {key}")
     selected.to_parquet(output / "samples.parquet", index=False)
     audit = {
@@ -210,16 +272,27 @@ def prepare_samples(raw_path, crossmatch_dir, magnitude_dir, clash_csv, output_d
         "clash_csv_sha256": file_sha256(clash_csv),
         "exclude_mispaired": exclude_mispaired,
         "positional_exclusion": False,
-        "cuts": {"zmax": zmax, "magnitude_limit": magnitude_limit, "h0": h0,
-                 "omega_m": omega_m, "z_tolerance": z_tolerance, "max_mask_ratio": max_mask_ratio},
+        "cuts": {
+            "zmax": zmax,
+            "magnitude_limit": magnitude_limit,
+            "h0": h0,
+            "omega_m": omega_m,
+            "z_tolerance": z_tolerance,
+            "max_mask_ratio": max_mask_ratio,
+        },
         "counts": counts,
-        "final_counts": selected.groupby(["arm", "split"]).size().unstack().to_dict("index"),
+        "final_counts": selected.groupby(["arm", "split"])
+        .size()
+        .unstack()
+        .to_dict("index"),
         "samples_sha256": file_sha256(output / "samples.parquet"),
         "cache_shape": shape,
-        "caveats": ["Nominal paper magnitude cut; colour-dependent completeness not independently established.",
-                    "The volume-limited sample requires NYU crossmatches and spectral quality cuts.",
-                    "No positional grouping or proximity exclusion is applied.",
-                    "Identity exclusions change the sample relative to the published analysis."],
+        "caveats": [
+            "Nominal paper magnitude cut; colour-dependent completeness not independently established.",
+            "The volume-limited sample requires NYU crossmatches and spectral quality cuts.",
+            "No positional grouping or proximity exclusion is applied.",
+            "Identity exclusions change the sample relative to the published analysis.",
+        ],
     }
     # Completion marker: datasets refuse to open a partial preparation.
     (output / "audit.json").write_text(json.dumps(audit, indent=2) + "\n")
@@ -255,7 +328,9 @@ class RetrainingSpectra(Dataset):
         if file_sha256(root / "samples.parquet") != audit["samples_sha256"]:
             raise ValueError("Sample manifest changed after preparation")
         frame = pd.read_parquet(root / "samples.parquet")
-        self.rows = frame.loc[(frame.arm == arm) & (frame.split == split)].reset_index(drop=True)
+        self.rows = frame.loc[(frame.arm == arm) & (frame.split == split)].reset_index(
+            drop=True
+        )
         if self.rows.empty:
             raise ValueError("Empty sample")
         self.x = np.load(root / "flux.npy", mmap_mode="r")
@@ -274,6 +349,10 @@ class RetrainingSpectra(Dataset):
             "X": torch.from_numpy(self.x[int(row.cache_row)].copy()),
             "weight": torch.from_numpy(self.w[int(row.cache_row)].copy()),
             "y": y,
-            "catalog": {"id": int(row.sid), "Z": z[0],
-                        "ABSMAG_r": float(row.ABSMAG_r), "mask_ratio": float(row.mask_ratio)},
+            "catalog": {
+                "id": int(row.sid),
+                "Z": z[0],
+                "ABSMAG_r": float(row.ABSMAG_r),
+                "mask_ratio": float(row.mask_ratio),
+            },
         }

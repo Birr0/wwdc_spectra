@@ -1,4 +1,4 @@
-import math 
+import math
 
 # Need to make a torch model wrapper for spender
 import torch
@@ -8,7 +8,6 @@ import numpy as np
 
 from torch.func import jvp
 from torch.autograd import Function
-import torch.nn.functional as F
 from torch import Tensor
 from wwdc_spectra.models.modules import get_conditional_len, BaseModel
 from flow_matching.path import AffineProbPath
@@ -16,6 +15,7 @@ from flow_matching.path.scheduler import CondOTScheduler
 from flow_matching.solver import ODESolver
 from timm.layers import trunc_normal_
 from huggingface_hub import PyTorchModelHubMixin
+
 
 class VelocityField(nn.Module, PyTorchModelHubMixin):
     def __init__(self, code_dim, hidden_dim, conditional_dim):
@@ -58,6 +58,7 @@ class VelocityField(nn.Module, PyTorchModelHubMixin):
             if idx != len(self.vf) - 1 and isinstance(layer, nn.Linear):
                 x_t = gamma * x_t + beta
         return x_t
+
 
 class WrappedModel(nn.Module):
     """Wrapper around velocity model to inject month condition during inference.
@@ -110,7 +111,7 @@ class LightningFlowMatching(L.LightningModule):
         catalog,
         n_steps=10,
         ckpt_path: str = None,
-        method="midpoint"
+        method="midpoint",
     ):
         super().__init__()
 
@@ -139,12 +140,12 @@ class LightningFlowMatching(L.LightningModule):
             self.wrapped_vf = WrappedModel(self.vf)
         self.path = AffineProbPath(scheduler=CondOTScheduler())
         self.method = method
-        self.step_size = 1./n_steps
+        self.step_size = 1.0 / n_steps
 
     @property
     def T(self):
-        return torch.tensor([1., 0.], device=self.device)
-        #torch.linspace(1, 0, self.n_steps, device=self.device)
+        return torch.tensor([1.0, 0.0], device=self.device)
+        # torch.linspace(1, 0, self.n_steps, device=self.device)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
@@ -158,7 +159,6 @@ class LightningFlowMatching(L.LightningModule):
             params,
             lr=self.lr,
         )
-
 
     def base_step(self, batch, partition):
         X, y = batch
@@ -199,7 +199,7 @@ class LightningFlowMatching(L.LightningModule):
             code = self.base_model.encode(X)
             if "orig" in embed_opt:
                 output["orig"] = code
-            
+
             # could reduce this to a single forward pass.
             if "cond" in embed_opt:
                 output["cond"] = self.solver.sample(
@@ -222,6 +222,7 @@ class LightningFlowMatching(L.LightningModule):
                 )
         return output
 
+
 class GradientReversal(Function):
     @staticmethod
     def forward(ctx, x, alpha):
@@ -233,8 +234,10 @@ class GradientReversal(Function):
         # Multiply gradient by -alpha
         return grad_output.neg() * ctx.alpha, None
 
+
 def grad_reverse(x, alpha=1.0):
     return GradientReversal.apply(x, alpha)
+
 
 class AdversarialRegressor(nn.Module):
     def __init__(self, code_dim, cond_dim, hidden_dim=256):
@@ -245,16 +248,18 @@ class AdversarialRegressor(nn.Module):
             nn.Linear(hidden_dim, hidden_dim),
             nn.SiLU(),
             nn.Linear(hidden_dim, cond_dim),
-            nn.Sigmoid() # squash [0,1]
+            nn.Sigmoid(),  # squash [0,1]
         )
 
     def forward(self, x):
         return self.net(x)
 
+
 class TimestepEmbedder(nn.Module):
     """
     Embeds scalar timesteps into vector representations.
     """
+
     def __init__(self, hidden_size, frequency_embedding_size=256):
         super().__init__()
         self.mlp = nn.Sequential(
@@ -263,7 +268,7 @@ class TimestepEmbedder(nn.Module):
             nn.Linear(hidden_size, hidden_size, bias=True),
         )
         self.frequency_embedding_size = frequency_embedding_size
-    
+
     @staticmethod
     def positional_embedding(t, dim, max_period=10000):
         """
@@ -277,31 +282,37 @@ class TimestepEmbedder(nn.Module):
         # https://github.com/openai/glide-text2im/blob/main/glide_text2im/nn.py
         half = dim // 2
         freqs = torch.exp(
-            -math.log(max_period) * torch.arange(start=0, end=half, dtype=torch.float32) / half
+            -math.log(max_period)
+            * torch.arange(start=0, end=half, dtype=torch.float32)
+            / half
         ).to(device=t.device)
         args = t[:, None].float() * freqs[None]
         embedding = torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
         if dim % 2:
-            embedding = torch.cat([embedding, torch.zeros_like(embedding[:, :1])], dim=-1)
+            embedding = torch.cat(
+                [embedding, torch.zeros_like(embedding[:, :1])], dim=-1
+            )
         return embedding
 
     def forward(self, t):
         self.timestep_embedding = self.positional_embedding
-        t_freq = self.timestep_embedding(t, dim=self.frequency_embedding_size).to(t.dtype)
+        t_freq = self.timestep_embedding(t, dim=self.frequency_embedding_size).to(
+            t.dtype
+        )
         t_emb = self.mlp(t_freq)
         return t_emb
+
 
 class ConditionEmbedder(nn.Module):
     """
     Embeds class labels into vector representations. Also handles label dropout for classifier-free guidance.
     """
+
     def __init__(self, cond_dim, hidden_size):
         super().__init__()
-        #use_cfg_embedding = dropout_prob > 0
-        #self.embedding_table = nn.Embedding(num_classes + use_cfg_embedding, hidden_size)
-        self.embedding = nn.Linear(
-            cond_dim, hidden_size
-        )
+        # use_cfg_embedding = dropout_prob > 0
+        # self.embedding_table = nn.Embedding(num_classes + use_cfg_embedding, hidden_size)
+        self.embedding = nn.Linear(cond_dim, hidden_size)
 
     def forward(self, y):
         return self.embedding(y)
@@ -316,17 +327,20 @@ class AdaLN(nn.Module):
         self.ada_lin = nn.Sequential(
             nn.Linear(cond_dim, hidden_dim),
             nn.SiLU(),
-            nn.Linear(hidden_dim, 3*hidden_dim,  bias=True)
+            nn.Linear(hidden_dim, 3 * hidden_dim, bias=True),
         )
 
     def forward(self, x, cond_emb):
         # Generate params from conditioning
         gamma, beta, gate = self.ada_lin(cond_emb).chunk(3, dim=-1)
-    
+
         # Apply normalization first, then scale and shift
         x = self.norm(x)
-        x = x * (1 + gamma) + beta # (1 + gamma) helps initialization stay near identity
-        return self.linear(x), gate # return gating mechanism
+        x = (
+            x * (1 + gamma) + beta
+        )  # (1 + gamma) helps initialization stay near identity
+        return self.linear(x), gate  # return gating mechanism
+
 
 class MeanVelocityField(nn.Module, PyTorchModelHubMixin):
     def __init__(self, code_dim, hidden_dim, conditional_dim, n_hidden=3):
@@ -346,16 +360,14 @@ class MeanVelocityField(nn.Module, PyTorchModelHubMixin):
         self.linears = nn.ModuleList(
             [nn.Linear(hidden_dim, hidden_dim) for _ in range(n_hidden)]
         )
-        self.out_proj = nn.Linear(hidden_dim, code_dim) 
+        self.out_proj = nn.Linear(hidden_dim, code_dim)
 
-        self.cond_embed = ConditionEmbedder(
-            conditional_dim, hidden_dim
-        )
+        self.cond_embed = ConditionEmbedder(conditional_dim, hidden_dim)
         self.null_y = nn.Embedding(
             num_embeddings=1,
             embedding_dim=conditional_dim,
         )
-        # parameter for y embeddings
+        # parameter for y embeddings
 
     def forward(self, x_t: Tensor, r: Tensor, t: Tensor, y: Tensor):
         t_embed = self.t_embedder(t).flatten(start_dim=1)
@@ -367,10 +379,11 @@ class MeanVelocityField(nn.Module, PyTorchModelHubMixin):
 
         for adaln, lin in zip(self.ada_lns, self.linears):
             identity = x
-            modulated, gate = adaln(x, c) # replace with c here.
+            modulated, gate = adaln(x, c)  # replace with c here.
             x = self.act(lin(modulated))
-            x = identity + gate*x
+            x = identity + gate * x
         return self.out_proj(x)
+
 
 class LightningMeanFlowMatching(L.LightningModule):
     def __init__(
@@ -396,7 +409,7 @@ class LightningMeanFlowMatching(L.LightningModule):
         # --- Models --- #
         self.conditional_dim = get_conditional_len(catalog)
         self.vf = MeanVelocityField(code_dim, hidden_dim, self.conditional_dim)
-        #self.adversary = AdversarialRegressor(code_dim, self.conditional_dim, hidden_dim)
+        # self.adversary = AdversarialRegressor(code_dim, self.conditional_dim, hidden_dim)
         self._init_weights()
         self.base_model = base_model
 
@@ -411,14 +424,14 @@ class LightningMeanFlowMatching(L.LightningModule):
             # ODE solver hparams
             self.n_steps = n_steps
             self.solver = ODESolver(velocity_model=self.wrapped_vf)
-            
-        #self.path = AffineProbPath(scheduler=CondOTScheduler())
+
+        # self.path = AffineProbPath(scheduler=CondOTScheduler())
         self.path_type = "linear"
 
         self.max_alpha = 1.0
         self.alpha_ramp_steps = 20000
-        self.adv_start_step = 0 #5000
-        self._lambda = 1.
+        self.adv_start_step = 0  # 5000
+        self._lambda = 1.0
 
     @property
     def T(self):
@@ -430,6 +443,7 @@ class LightningMeanFlowMatching(L.LightningModule):
                 torch.nn.init.xavier_uniform_(module.weight)
                 if module.bias is not None:
                     nn.init.constant_(module.bias, 0)
+
         self.vf.apply(_basic_init)
 
         # Initialize label embedding table:
@@ -440,11 +454,11 @@ class LightningMeanFlowMatching(L.LightningModule):
         nn.init.normal_(self.vf.t_embedder.mlp[2].weight, std=0.02)
         nn.init.normal_(self.vf.r_embedder.mlp[0].weight, std=0.02)
         nn.init.normal_(self.vf.r_embedder.mlp[2].weight, std=0.02)
-        
+
         for adaln in self.vf.ada_lns:
-            # zero-out final layer of the AdaLN modulation
-            # i.e. the gate so that initially we return the identity.
-            nn.init.constant_(adaln.ada_lin[-1].weight, 0) 
+            # zero-out final layer of the AdaLN modulation
+            # i.e. the gate so that initially we return the identity.
+            nn.init.constant_(adaln.ada_lin[-1].weight, 0)
             nn.init.constant_(adaln.ada_lin[-1].bias, 0)
 
         # Zero-out the output projection
@@ -452,37 +466,37 @@ class LightningMeanFlowMatching(L.LightningModule):
         nn.init.constant_(self.vf.out_proj.weight, 0)
         nn.init.constant_(self.vf.out_proj.bias, 0)
 
-        '''
+        """
         for m in self.adversary.modules():
             if isinstance(m, nn.Linear):
                 nn.init.xavier_uniform_(m.weight)
                 nn.init.constant_(m.bias, 0)
-        '''
+        """
 
     def configure_optimizers(self):
-        params = list(self.vf.parameters()) #+ list(self.adversary.parameters())
+        params = list(self.vf.parameters())  # + list(self.adversary.parameters())
 
         return torch.optim.AdamW(
             params,
             lr=self.lr,
         )
 
-    '''
+    """
     def configure_gradient_clipping(self, optimizer, gradient_clip_val, gradient_clip_algorithm):
         self.clip_gradients(
-            optimizer, 
-            gradient_clip_val=0.5, 
+            optimizer,
+            gradient_clip_val=0.5,
             gradient_clip_algorithm="norm"
         )
-    '''
-    
-    '''
+    """
+
+    """
     def get_alpha(self):
         if self.global_step < self.alpha_ramp_steps:
             return self.max_alpha * (self.global_step / self.alpha_ramp_steps)
         return self.max_alpha
-    '''
-    
+    """
+
     def get_alpha(self):
         if self.global_step < self.adv_start_step:
             return 0.0
@@ -490,20 +504,19 @@ class LightningMeanFlowMatching(L.LightningModule):
         if s < self.alpha_ramp_steps:
             return self.max_alpha * (s / self.alpha_ramp_steps)
         return self.max_alpha
-        
-    
+
     def interpolant(self, t):
         """Define interpolation function"""
         if self.path_type == "linear":
             alpha_t = 1 - t
             sigma_t = t
             d_alpha_t = -1
-            d_sigma_t =  1
+            d_sigma_t = 1
         elif self.path_type == "cosine":
             alpha_t = torch.cos(t * np.pi / 2)
             sigma_t = torch.sin(t * np.pi / 2)
             d_alpha_t = -np.pi / 2 * torch.sin(t * np.pi / 2)
-            d_sigma_t =  np.pi / 2 * torch.cos(t * np.pi / 2)
+            d_sigma_t = np.pi / 2 * torch.cos(t * np.pi / 2)
         else:
             raise NotImplementedError()
         return alpha_t, sigma_t, d_alpha_t, d_sigma_t
@@ -524,16 +537,16 @@ class LightningMeanFlowMatching(L.LightningModule):
         # Helper to compute Gaussian RBF Kernel
         def compute_kernel(data, sigma):
             # Compute squared Euclidean distance matrix: ||a-b||^2 = ||a||^2 + ||b||^2 - 2<a,b>
-            dist_sq = torch.cdist(data, data, p=2)**2
-            
+            dist_sq = torch.cdist(data, data, p=2) ** 2
+
             if sigma < 0:
                 # Median trick: sigma^2 = median of squared distances
                 v = torch.quantile(dist_sq, 0.5)
             else:
                 v = sigma**2
-            
+
             v = v.detach()
-                
+
             # RBF Kernel and set diagonal to zero for unbiased estimator
             K = torch.exp(-0.5 * dist_sq / v)
             mask = 1.0 - torch.eye(b, device=data.device)
@@ -557,20 +570,17 @@ class LightningMeanFlowMatching(L.LightningModule):
 
         with torch.no_grad():
             z = self.base_model.encode(X)
-    
 
-        time_samples = torch.rand(
-            z.size(0), 2, device=self.device
-        )
+        time_samples = torch.rand(z.size(0), 2, device=self.device)
         # sort t and r.
         sorted_samples, _ = torch.sort(time_samples, dim=1)
         r, t = sorted_samples[:, 0].view(-1, 1), sorted_samples[:, 1].view(-1, 1)
-        fraction_equal = 1.0 - self.ratio_r_not_equal_t 
+        fraction_equal = 1.0 - self.ratio_r_not_equal_t
         equal_mask = torch.rand(z.size(0), 1, device=self.device) < fraction_equal
         r = torch.where(equal_mask, t, r)
 
         noises = torch.randn_like(z)
-        
+
         # Calculate interpolation and z_t
         alpha_t, sigma_t, d_alpha_t, d_sigma_t = self.interpolant(t)
         alpha_r, sigma_r, d_alpha_r, d_sigma_r = self.interpolant(r)
@@ -578,41 +588,38 @@ class LightningMeanFlowMatching(L.LightningModule):
         z_t = alpha_t * z + sigma_t * noises
         z_r = alpha_r * z + sigma_r * noises
 
-        # Calculate instantaneous velocity v_t 
+        # Calculate instantaneous velocity v_t
         v_t = d_alpha_t * z + d_sigma_t * noises
 
         u = self.vf(z_t, r, t, y)
         u_r = self.vf(z_r, t, r, y)
-     
+
         def fn(x, cur_r, cur_t):
             return self.vf(x, cur_r, cur_t, y)
-        
+
         primals = (z_t, r, t)
         tangents = (v_t, torch.zeros_like(r), torch.ones_like(t))
-    
-        _, dudt = jvp(
-            fn, primals, tangents
-        )
 
-        u_target = v_t - (t - r)*dudt
-        
+        _, dudt = jvp(fn, primals, tangents)
+
+        u_target = v_t - (t - r) * dudt
+
         error = u - u_target.detach()
-       
 
         loss_mean_ref = torch.mean((error**2))
-        loss_sym = torch.mean(((t - r)*u - (r - t)*u_r)**2)
+        loss_sym = torch.mean(((t - r) * u - (r - t) * u_r) ** 2)
         z_base = z + self.vf(z, torch.ones_like(r), torch.zeros_like(t), y)
 
         # Adversarial set-up
         current_alpha = self.get_alpha()
-        #z_reversed = grad_reverse(z_base, current_alpha)
+        # z_reversed = grad_reverse(z_base, current_alpha)
 
-        #y_hat = self.adversary(z_reversed)
-        #loss_adv = F.mse_loss(y_hat, y)
+        # y_hat = self.adversary(z_reversed)
+        # loss_adv = F.mse_loss(y_hat, y)
 
         HSIC = self.hsic(z_base, y)
 
-        total_loss = loss_mean_ref + current_alpha*loss_sym + current_alpha*HSIC
+        total_loss = loss_mean_ref + current_alpha * loss_sym + current_alpha * HSIC
         self.log(f"{partition}_loss", loss_mean_ref)
         self.log(f"{partition}_hsic", HSIC)
         self.log(f"{partition}_step", self.global_step)
@@ -661,6 +668,7 @@ class LightningMeanFlowMatching(L.LightningModule):
                 )
         return output
 
+
 class LightningAlphaFlowMatching(L.LightningModule):
     def __init__(
         self,
@@ -678,8 +686,7 @@ class LightningAlphaFlowMatching(L.LightningModule):
         eta=5e-3,
         beta_start_step=10000,
         beta_ramp_steps=10000,
-        max_beta=1.0
-
+        max_beta=1.0,
     ):
         super().__init__()
 
@@ -692,8 +699,8 @@ class LightningAlphaFlowMatching(L.LightningModule):
         # --- Models --- #
         self.conditional_dim = get_conditional_len(catalog)
         self.vf = MeanVelocityField(code_dim, hidden_dim, self.conditional_dim)
-        #self.adversary = AdversarialRegressor(code_dim, self.conditional_dim, hidden_dim)
-        
+        # self.adversary = AdversarialRegressor(code_dim, self.conditional_dim, hidden_dim)
+
         self.base_model = base_model
 
         # --- Load Checkpoints --- #
@@ -705,21 +712,21 @@ class LightningAlphaFlowMatching(L.LightningModule):
             self.wrapped_vf = WrappedModel(self.vf)
             # ODE solver hparams
             self.n_steps = n_steps
-            #self.solver = ODESolver(velocity_model=self.wrapped_vf)
-        #self.path = AffineProbPath(scheduler=CondOTScheduler())
+            # self.solver = ODESolver(velocity_model=self.wrapped_vf)
+        # self.path = AffineProbPath(scheduler=CondOTScheduler())
         else:
             self._init_weights()
 
         self.path_type = "linear"
-        self._lambda = 1.
+        self._lambda = 1.0
 
         self.sigmoid = nn.Sigmoid()
 
         # alpha schedule
-        self.k_e = k_e # end schedule
-        self.k_s = k_s # start schedule
-        self.gamma = gamma # temperature parameter gamma=25 in paper
-        self.eta = eta # clamping value
+        self.k_e = k_e  # end schedule
+        self.k_s = k_s  # start schedule
+        self.gamma = gamma  # temperature parameter gamma=25 in paper
+        self.eta = eta  # clamping value
 
         # beta schedule
         self.max_beta = max_beta
@@ -736,6 +743,7 @@ class LightningAlphaFlowMatching(L.LightningModule):
                 torch.nn.init.xavier_uniform_(module.weight)
                 if module.bias is not None:
                     nn.init.constant_(module.bias, 0)
+
         self.vf.apply(_basic_init)
 
         # Initialize label embedding table:
@@ -746,11 +754,11 @@ class LightningAlphaFlowMatching(L.LightningModule):
         nn.init.normal_(self.vf.t_embedder.mlp[2].weight, std=0.02)
         nn.init.normal_(self.vf.r_embedder.mlp[0].weight, std=0.02)
         nn.init.normal_(self.vf.r_embedder.mlp[2].weight, std=0.02)
-        
+
         for adaln in self.vf.ada_lns:
-            # zero-out final layer of the AdaLN modulation
-            # i.e. the gate so that initially we return the identity.
-            nn.init.constant_(adaln.ada_lin[-1].weight, 0) 
+            # zero-out final layer of the AdaLN modulation
+            # i.e. the gate so that initially we return the identity.
+            nn.init.constant_(adaln.ada_lin[-1].weight, 0)
             nn.init.constant_(adaln.ada_lin[-1].bias, 0)
 
         # Zero-out the output projection
@@ -758,44 +766,44 @@ class LightningAlphaFlowMatching(L.LightningModule):
         nn.init.constant_(self.vf.out_proj.weight, 0)
         nn.init.constant_(self.vf.out_proj.bias, 0)
 
-        '''
+        """
         for m in self.adversary.modules():
             if isinstance(m, nn.Linear):
                 nn.init.xavier_uniform_(m.weight)
                 nn.init.constant_(m.bias, 0)
-        '''
+        """
 
     def configure_optimizers(self):
-        params = list(self.vf.parameters()) #+ list(self.adversary.parameters())
+        params = list(self.vf.parameters())  # + list(self.adversary.parameters())
 
         return torch.optim.AdamW(
             params,
             lr=self.lr,
         )
 
-    '''
+    """
     def configure_gradient_clipping(self, optimizer, gradient_clip_val, gradient_clip_algorithm):
         self.clip_gradients(
-            optimizer, 
-            gradient_clip_val=0.5, 
+            optimizer,
+            gradient_clip_val=0.5,
             gradient_clip_algorithm="norm"
         )
-    '''
+    """
 
     def sample_alpha(self, k):
         # need to make this adjustable in the config.
-        # ciriculium learning for alpha flow
-        # k is current iteration 
-        scale = 1/ (self.k_e - self.k_s)
-        offset = - (self.k_e + self.k_s) / 2 / (self.k_e - self.k_s)
+        # ciriculium learning for alpha flow
+        # k is current iteration
+        scale = 1 / (self.k_e - self.k_s)
+        offset = -(self.k_e + self.k_s) / 2 / (self.k_e - self.k_s)
         x = torch.tensor((scale * k + offset) * self.gamma, device=self.device)
-        alpha = 1 - self.sigmoid(x) 
+        alpha = 1 - self.sigmoid(x)
 
         alpha = 1 if alpha > (1 - self.eta) else (0 if alpha < self.eta else alpha)
         return alpha
 
     def get_beta(self):
-        # beta parameters for HSIC and symmetry.
+        # beta parameters for HSIC and symmetry.
         # config these parameters.
 
         if self.global_step < self.beta_start_step:
@@ -804,19 +812,19 @@ class LightningAlphaFlowMatching(L.LightningModule):
         if s < self.beta_ramp_steps:
             return self.max_beta * (s / self.beta_ramp_steps)
         return self.max_beta
-    
+
     def interpolant(self, t):
         """Define interpolation function"""
         if self.path_type == "linear":
             alpha_t = 1 - t
             sigma_t = t
             d_alpha_t = -1
-            d_sigma_t =  1
+            d_sigma_t = 1
         elif self.path_type == "cosine":
             alpha_t = torch.cos(t * np.pi / 2)
             sigma_t = torch.sin(t * np.pi / 2)
             d_alpha_t = -np.pi / 2 * torch.sin(t * np.pi / 2)
-            d_sigma_t =  np.pi / 2 * torch.cos(t * np.pi / 2)
+            d_sigma_t = np.pi / 2 * torch.cos(t * np.pi / 2)
         else:
             raise NotImplementedError()
         return alpha_t, sigma_t, d_alpha_t, d_sigma_t
@@ -837,16 +845,16 @@ class LightningAlphaFlowMatching(L.LightningModule):
         # Helper to compute Gaussian RBF Kernel
         def compute_kernel(data, sigma):
             # Compute squared Euclidean distance matrix: ||a-b||^2 = ||a||^2 + ||b||^2 - 2<a,b>
-            dist_sq = torch.cdist(data, data, p=2)**2
-            
+            dist_sq = torch.cdist(data, data, p=2) ** 2
+
             if sigma < 0:
                 # Median trick: sigma^2 = median of squared distances
                 v = torch.quantile(dist_sq, 0.5)
             else:
                 v = sigma**2
-            
+
             v = v.detach()
-                
+
             # RBF Kernel and set diagonal to zero for unbiased estimator
             K = torch.exp(-0.5 * dist_sq / v)
             mask = 1.0 - torch.eye(b, device=data.device)
@@ -871,10 +879,7 @@ class LightningAlphaFlowMatching(L.LightningModule):
         with torch.no_grad():
             z = self.base_model.encode(X)
 
-
-        time_samples = torch.rand(
-            z.size(0), 2, device=self.device
-        )
+        time_samples = torch.rand(z.size(0), 2, device=self.device)
         # sort t and r.
         sorted_samples, _ = torch.sort(time_samples, dim=1)
         r, t = sorted_samples[:, 0].view(-1, 1), sorted_samples[:, 1].view(-1, 1)
@@ -883,8 +888,8 @@ class LightningAlphaFlowMatching(L.LightningModule):
         s = alpha * r + (1 - alpha) * t
         e = torch.randn_like(z)
 
-        z_t = (1 - t) * z + t * e # t=0 is data
-        z_r = (1 - r) * z + r * e # t=0 is data
+        z_t = (1 - t) * z + t * e  # t=0 is data
+        z_r = (1 - r) * z + r * e  # t=0 is data
         v = e - z
 
         primals = (z_t, r, t)
@@ -897,9 +902,9 @@ class LightningAlphaFlowMatching(L.LightningModule):
 
         if alpha == 0:
             _, dudt = jvp(fn, primals, tangents)
-            u_tgt = v - (t - r)* dudt
+            u_tgt = v - (t - r) * dudt
         else:
-            z_s = z_t - (t - s)*v
+            z_s = z_t - (t - s) * v
             u_tgt = alpha * v + (1 - alpha) * fn(z_s, r, s)
 
         error = u - u_tgt.detach()
@@ -907,15 +912,15 @@ class LightningAlphaFlowMatching(L.LightningModule):
         current_beta = self.get_beta()
 
         u_r = self.vf(z_r, t, r, y)
-        loss_sym = torch.mean(((t - r)*u - (r - t)*u_r)**2)
-    
+        loss_sym = torch.mean(((t - r) * u - (r - t) * u_r) ** 2)
+
         z_base = z - self.vf(z, torch.ones_like(r), torch.zeros_like(t), y)
         HSIC = self.hsic(z_base, y)
 
-        total_loss = alpha_loss + current_beta*loss_sym + current_beta*HSIC
+        total_loss = alpha_loss + current_beta * loss_sym + current_beta * HSIC
 
-        #print(f"HSIC: {HSIC}")
-        #print(f"Sym loss: {loss_sym}")
+        # print(f"HSIC: {HSIC}")
+        # print(f"Sym loss: {loss_sym}")
 
         self.log(f"{partition}_loss", alpha_loss)
         self.log(f"{partition}_step", self.global_step)
@@ -924,8 +929,8 @@ class LightningAlphaFlowMatching(L.LightningModule):
         self.log(f"{partition}_beta", current_beta)
         self.log(f"{partition}_loss_sym", loss_sym)
         self.log(f"{partition}_hsic", HSIC)
-    
-        return total_loss #, HSIC, alpha_loss
+
+        return total_loss  # , HSIC, alpha_loss
 
     def training_step(self, batch, _batch_idx):
         return self.base_step(batch, "train")
@@ -958,15 +963,18 @@ class LightningAlphaFlowMatching(L.LightningModule):
             output["cond"] = s_curr
         return output
 
+
 # --- Main Test Script ---
 if __name__ == "__main__":
     # --- Mocks for Missing Components ---
-    class PyTorchModelHubMixin: pass
+    class PyTorchModelHubMixin:
+        pass
 
     class BaseModel(nn.Module):
         def __init__(self, code_dim):
             super().__init__()
             self.code_dim = code_dim
+
         def encode(self, x):
             # Mock encoder: projects input to code_dim
             return torch.randn(x.size(0), self.code_dim)
@@ -975,9 +983,11 @@ if __name__ == "__main__":
         return 16  # Mock length
 
     class AffineProbPath:
-        def __init__(self, scheduler): pass
+        def __init__(self, scheduler):
+            pass
 
-    class CondOTScheduler: pass
+    class CondOTScheduler:
+        pass
 
     # Mock weight init helper
     def trunc_normal_(tensor, std=0.02):
@@ -988,7 +998,7 @@ if __name__ == "__main__":
     HIDDEN_DIM = 64
     BATCH_SIZE = 512
     INPUT_FEATURES = 128
-    CATALOG = {} # Mock catalog
+    CATALOG = {}  # Mock catalog
 
     # 2. Setup Data
     # Mock X: (Batch, Features), Mock y: (Batch, Cond_Dim)
@@ -998,14 +1008,14 @@ if __name__ == "__main__":
 
     # 3. Initialize Model
     base_model = BaseModel(code_dim=CODE_DIM)
-    
-    model = LightningAlphaFlowMatching( # LightningMeanFlowMatching(
+
+    model = LightningAlphaFlowMatching(  # LightningMeanFlowMatching(
         base_model=base_model,
         lr=1e-4,
         batch_size=BATCH_SIZE,
         code_dim=CODE_DIM,
         hidden_dim=HIDDEN_DIM,
-        catalog=CATALOG
+        catalog=CATALOG,
     )
 
     print("🚀 Initializing test run...")
@@ -1017,6 +1027,7 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"❌ Training step failed: {e}")
         import traceback
+
         traceback.print_exc()
 
     # 5. Check VelocityField Output Shape
@@ -1025,25 +1036,27 @@ if __name__ == "__main__":
     r = torch.rand(BATCH_SIZE, 1)
     t = torch.rand(BATCH_SIZE, 1)
     vf_out = model.vf(z, r, t, mock_y)
-        
-    print(f"📊 VelocityField Output Shape: {vf_out.shape} (Expected: [{BATCH_SIZE}, {CODE_DIM}])")
 
-'''
+    print(
+        f"📊 VelocityField Output Shape: {vf_out.shape} (Expected: [{BATCH_SIZE}, {CODE_DIM}])"
+    )
+
+"""
 vt = self.vf(x_t, t, r, y)
 vt_err = torch.pow(
     vr + vt,
     2,
 ).mean()
-''' # time reversability condition.
+"""  # time reversability condition.
 
-# need to add symmetric loss to force u(z_r, r, t) == u(z_t, t, r)
-#loss = vr_err #+ vt_err
+# need to add symmetric loss to force u(z_r, r, t) == u(z_t, t, r)
+# loss = vr_err #+ vt_err
 
-'''
+"""
 x0_predict = z - self.vf(
-    z, 
-    torch.ones_like(t), 
-    torch.zeros_like(r), 
+    z,
+    torch.ones_like(t),
+    torch.zeros_like(r),
     y
 )
 
@@ -1063,11 +1076,11 @@ weight = torch.clamp(
 
 wlog_ratio = weight*mi_loss
 loss = loss + wlog_ratio
-'''
+"""
 
 '''
 MMD = self.MMD(
-    x0_predict, 
+    x0_predict,
     x_0,
     bandwidth=10
 )
@@ -1100,21 +1113,21 @@ y = torch.cat([
         xx, yy, zz = torch.mm(x, x.t()), torch.mm(y, y.t()), torch.mm(x, y.t())
         rx = (xx.diag().unsqueeze(0).expand_as(xx))
         ry = (yy.diag().unsqueeze(0).expand_as(yy))
-        
+
         dxx = rx.t() + rx - 2. * xx # Used for A in (1)
         dyy = ry.t() + ry - 2. * yy # Used for B in (1)
         dxy = rx.t() + ry - 2. * zz # Used for C in (1)
-        
+
         XX, YY, XY = (
             torch.zeros_like(xx),
             torch.zeros_like(yy),
             torch.zeros_like(xx)
         )
-                
+
         XX += torch.exp(-0.5*dxx/bandwidth)
         YY += torch.exp(-0.5*dyy/bandwidth)
         XY += torch.exp(-0.5*dxy/bandwidth)
-    
+
         return torch.mean(XX + YY - 2. * XY)
 
 '''

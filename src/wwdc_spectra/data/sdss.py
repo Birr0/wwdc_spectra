@@ -15,18 +15,18 @@ LOADING_SCRIPT = "./sdss_II_resources/sdss_mmu.py"
 
 class SDSS(Dataset):
     def __init__(
-        self, 
-        split="train", 
-        x_ds=None, 
-        y_catalog=None, 
-        return_id=False, 
+        self,
+        split="train",
+        x_ds=None,
+        y_catalog=None,
+        return_id=False,
         return_pos=False,
         return_mask_ratio=False,
         return_mask=False,
         normalisation_cache=None,
         normalisation_workers=8,
     ):
-        if not self.data_exists(): # this needs replaced.
+        if not self.data_exists():  # this needs replaced.
             if not self.raw_data_exists():
                 msg = f"""
                 Data not found in {RAW_DATA_DIR}. Download this using instructions from \
@@ -70,16 +70,23 @@ class SDSS(Dataset):
 
         self.dataset = load_from_disk(DATA_DIR)[split]
         self._wave_obs = 10 ** torch.arange(3.578, 3.97, 0.0001)
-        self._skyline_mask = get_skyline_mask(self._wave_obs)      
-        self.return_id = return_id  
+        self._skyline_mask = get_skyline_mask(self._wave_obs)
+        self.return_id = return_id
         self.return_pos = return_pos
         self.return_mask_ratio = return_mask_ratio
         self.return_mask = return_mask
-        active_variables = set(self.y_catalog["variables"]) - set(self.y_catalog["drop_variables"]) if self.y_catalog else set()
+        active_variables = (
+            set(self.y_catalog["variables"]) - set(self.y_catalog["drop_variables"])
+            if self.y_catalog
+            else set()
+        )
         if "NORM" in active_variables:
             from wwdc_spectra.data.normalisation import configure_normalisation
-            configure_normalisation(self, split, normalisation_cache, normalisation_workers)
-    
+
+            configure_normalisation(
+                self, split, normalisation_cache, normalisation_workers
+            )
+
     @staticmethod
     def raw_data_exists():
         # simple check of the path.
@@ -140,15 +147,17 @@ class SDSS(Dataset):
         zerr: `torch.tensor`, shape (1, )
             Redshift error (only returned when argument z=None)
         """
-        
-        loglam = torch.log10(
-            torch.tensor(wavelengths)
-        )
-        flux = torch.tensor(flux, dtype=torch.float32)  #np.array(obj["spectrum"]["flux"])
 
-        flux_nan = flux.isnan()
+        loglam = torch.log10(torch.tensor(wavelengths))
+        flux = torch.tensor(
+            flux, dtype=torch.float32
+        )  # np.array(obj["spectrum"]["flux"])
 
-        ivar = torch.tensor(ivar, dtype=torch.float32) #np.array(obj["spectrum"]["ivar"])
+        _flux_nan = flux.isnan()
+
+        ivar = torch.tensor(
+            ivar, dtype=torch.float32
+        )  # np.array(obj["spectrum"]["ivar"])
         ivar[mask] = 0
 
         # loglam is subset of _wave_obs, need to insert into extended tensor
@@ -203,8 +212,12 @@ class SDSS(Dataset):
         """Use the actual preprocessing factor, with training-only log scaling."""
         norm = torch.as_tensor(norm, dtype=torch.float32)
         if not torch.isfinite(norm) or norm <= 0:
-            raise ValueError("NORM conditioning requires a finite positive preprocessing factor")
-        return (norm.log10() - self.normalisation_stats["mean"]) / self.normalisation_stats["std"]
+            raise ValueError(
+                "NORM conditioning requires a finite positive preprocessing factor"
+            )
+        return (
+            norm.log10() - self.normalisation_stats["mean"]
+        ) / self.normalisation_stats["std"]
 
     @staticmethod
     def _to_f32_or_nan(x):
@@ -224,13 +237,15 @@ class SDSS(Dataset):
             ivar=item["spectrum"]["ivar"],
             wavelengths=item["spectrum"]["lambda"],
             mask=item["spectrum"]["mask"],
-            z=item["Z"], # Changed from original
+            z=item["Z"],  # Changed from original
         )
 
         # Pre-process conditioning data
         y = torch.stack(
             [
-                self.normalisation_condition(norm) if k == "NORM" else torch.as_tensor(item[k])
+                self.normalisation_condition(norm)
+                if k == "NORM"
+                else torch.as_tensor(item[k])
                 for k in self.y_catalog["variables"]
                 if k not in self.y_catalog["drop_variables"]
             ]
@@ -242,24 +257,27 @@ class SDSS(Dataset):
             specid = item.get("object_id")
             out.append(specid if specid is not None else "")
             out.append(objid if objid is not None else "")
-            
-        if self.return_pos:
-            ra = item.get("ra"); dec = item.get("dec"); z = item.get("Z")
-            out.extend([
-                float(ra) if ra is not None else float("nan"),
-                float(dec) if dec is not None else float("nan"),
-                float(z) if z is not None else float("nan"),
-            ])
 
-        if self.return_mask_ratio:       
-            out.append(
-                (w == 0).sum()/len(w)
+        if self.return_pos:
+            ra = item.get("ra")
+            dec = item.get("dec")
+            z = item.get("Z")
+            out.extend(
+                [
+                    float(ra) if ra is not None else float("nan"),
+                    float(dec) if dec is not None else float("nan"),
+                    float(z) if z is not None else float("nan"),
+                ]
             )
-        
+
+        if self.return_mask_ratio:
+            out.append((w == 0).sum() / len(w))
+
         if self.return_mask:
             out.append(w)
 
         return tuple(out)
+
 
 class SDSS_AION(SDSS):
     def __getitem__(self, idx):
@@ -284,45 +302,40 @@ class SDSS_AION(SDSS):
 
         # Add a flag to return catalog. This should not happen during training!
 
+
 class SDSS_VOLUME_LIMITED(SDSS):
     def __init__(
         self,
         z_lim,
-        split="train", 
-        x_ds=None, 
-        y_catalog=None, 
-        return_id=False, 
+        split="train",
+        x_ds=None,
+        y_catalog=None,
+        return_id=False,
         return_pos=False,
         return_mask_ratio=False,
-        augment=False
+        augment=False,
     ):
         # add loader from HF here at later date.
         self.x_ds = x_ds
         self.y_catalog = y_catalog
 
         DATA_ROOT = os.getenv("DATA_ROOT")
-        
-        self.dataset = load_from_disk(
-            f"{DATA_ROOT}/sdss/volume_limited/z={z_lim:.3f}"
-        )[split]
-        
+
+        self.dataset = load_from_disk(f"{DATA_ROOT}/sdss/volume_limited/z={z_lim:.3f}")[
+            split
+        ]
+
         self._wave_obs = 10 ** torch.arange(3.578, 3.97, 0.0001)
-        self._skyline_mask = get_skyline_mask(self._wave_obs)      
-        self.return_id = return_id  
+        self._skyline_mask = get_skyline_mask(self._wave_obs)
+        self.return_id = return_id
         self.return_pos = return_pos
         self.return_mask_ratio = return_mask_ratio
         self.z_lim = torch.tensor(z_lim)
         self.augment = augment
         print(f"Augmentations activate: {self.augment}")
-    
+
     def augment_spectra(
-        self, 
-        batch, 
-        redshift=True, 
-        noise=True, 
-        mask=True, 
-        ratio=0.05, 
-        z_new=None
+        self, batch, redshift=True, noise=True, mask=True, ratio=0.05, z_new=None
     ):
         """Augment spectra for greater diversity
 
@@ -355,10 +368,10 @@ class SDSS_VOLUME_LIMITED(SDSS):
         wave_obs = self._wave_obs
 
         if redshift:
-            if z_new == None:
+            if z_new is None:
                 # uniform distribution of redshift offsets, width = z_lim
-                z_base = torch.relu(z-self.z_lim)
-                z_new = z_base+self.z_lim*(torch.rand(1))
+                z_base = torch.relu(z - self.z_lim)
+                z_new = z_base + self.z_lim * (torch.rand(1))
             # keep redshifts between 0 and z_lim
             z_new = torch.minimum(
                 torch.nn.functional.relu(z_new),
@@ -382,9 +395,7 @@ class SDSS_VOLUME_LIMITED(SDSS):
         if noise:
             sigma = 0.2 * torch.max(spec, 0, keepdim=True)[0]
             noise = sigma * torch.distributions.Normal(0, 1).sample()
-            noise_mask = (
-                torch.distributions.Uniform(0, 1).sample() > ratio
-            )
+            noise_mask = torch.distributions.Uniform(0, 1).sample() > ratio
             noise[noise_mask] = 0
             spec_new += noise
             # add variance in quadrature, avoid division by 0
@@ -397,7 +408,7 @@ class SDSS_VOLUME_LIMITED(SDSS):
             w_new[start : start + length] = 0
 
         return spec_new, w_new, z_new
-    
+
     def __getitem__(self, idx):
         item = self.dataset[idx]
 
@@ -412,15 +423,15 @@ class SDSS_VOLUME_LIMITED(SDSS):
 
         if self.augment:
             spec, w, z = self.augment_spectra(
-                (spec, w, z), 
-                self.z_lim, 
-                redshift=True, 
-                noise=True, 
-                mask=True, 
-                ratio=0.05, 
-                z_new=None
+                (spec, w, z),
+                self.z_lim,
+                redshift=True,
+                noise=True,
+                mask=True,
+                ratio=0.05,
+                z_new=None,
             )
-            
+
             spec = spec.squeeze(0)
             w = w.squeeze(0)
 
@@ -437,35 +448,38 @@ class SDSS_VOLUME_LIMITED(SDSS):
         if self.return_id:
             objid = item.get("BESTOBJID")
             out.append(objid if objid is not None else "")
-            #vacid = item.get("VAC_ID")
-            #out.append(vacid if vacid is not None else "")
+            # vacid = item.get("VAC_ID")
+            # out.append(vacid if vacid is not None else "")
 
         if self.return_pos:
-            ra = item.get("ra"); dec = item.get("dec"); z = item.get("Z_raw")
-            out.extend([
-                float(ra) if ra is not None else float("nan"),
-                float(dec) if dec is not None else float("nan"),
-                float(z) if z is not None else float("nan"),
-            ])
-
-        if self.return_mask_ratio:       
-            out.append(
-                (w == 0).sum()/len(w)
+            ra = item.get("ra")
+            dec = item.get("dec")
+            z = item.get("Z_raw")
+            out.extend(
+                [
+                    float(ra) if ra is not None else float("nan"),
+                    float(dec) if dec is not None else float("nan"),
+                    float(z) if z is not None else float("nan"),
+                ]
             )
 
+        if self.return_mask_ratio:
+            out.append((w == 0).sum() / len(w))
+
         return tuple(out)
+
 
 class SDSS_MAGNITUDE_LIMITED(SDSS_VOLUME_LIMITED):
     def __init__(
         self,
         z_lim,
-        split="train", 
-        x_ds=None, 
-        y_catalog=None, 
-        return_id=False, 
+        split="train",
+        x_ds=None,
+        y_catalog=None,
+        return_id=False,
         return_pos=False,
         return_mask_ratio=False,
-        augment=False
+        augment=False,
     ):
         # add loader from HF here at later date.
         self.x_ds = x_ds
@@ -477,26 +491,27 @@ class SDSS_MAGNITUDE_LIMITED(SDSS_VOLUME_LIMITED):
             f"{DATA_ROOT}/sdss/magnitude_limited/z={z_lim:.3f}"
         )[split]
         self._wave_obs = 10 ** torch.arange(3.578, 3.97, 0.0001)
-        self._skyline_mask = get_skyline_mask(self._wave_obs)      
-        self.return_id = return_id  
+        self._skyline_mask = get_skyline_mask(self._wave_obs)
+        self.return_id = return_id
         self.return_pos = return_pos
         self.return_mask_ratio = return_mask_ratio
         self.z_lim = torch.tensor(z_lim)
         self.augment = augment
         print(f"Augmentations activate: {self.augment}")
 
+
 class SDSS_MAGNITUDE_SLICE(SDSS_VOLUME_LIMITED):
     def __init__(
         self,
         z_lim,
         mag_lim,
-        split="train", 
-        x_ds=None, 
-        y_catalog=None, 
-        return_id=False, 
+        split="train",
+        x_ds=None,
+        y_catalog=None,
+        return_id=False,
         return_pos=False,
         return_mask_ratio=False,
-        augment=False
+        augment=False,
     ):
         # add loader from HF here at later date.
         self.x_ds = x_ds
@@ -508,19 +523,18 @@ class SDSS_MAGNITUDE_SLICE(SDSS_VOLUME_LIMITED):
             f"{DATA_ROOT}/sdss/mag_slices/z={z_lim:.2f}/M_max={mag_lim:.1f}_spectra/"
         )[split]
         self._wave_obs = 10 ** torch.arange(3.578, 3.97, 0.0001)
-        self._skyline_mask = get_skyline_mask(self._wave_obs)      
-        self.return_id = return_id  
+        self._skyline_mask = get_skyline_mask(self._wave_obs)
+        self.return_id = return_id
         self.return_pos = return_pos
         self.return_mask_ratio = return_mask_ratio
         self.z_lim = torch.tensor(z_lim)
         self.augment = augment
         print(f"Augmentations activate: {self.augment}")
 
-if __name__ == "__main__":
-    from modules import WWDCDataLoader
 
-    #train_data = #SDSS_VOLUME_LIMITED(split="train", z_lim=0.075)
-    #val_data = #SDSS_VOLUME_LIMITED(split="val", z_lim=0.075)
+if __name__ == "__main__":
+    # train_data = #SDSS_VOLUME_LIMITED(split="train", z_lim=0.075)
+    # val_data = #SDSS_VOLUME_LIMITED(split="val", z_lim=0.075)
     x_ds = {
         "dataset_name": "sdss",
         "fp": "${meta.data_path}",
@@ -546,19 +560,19 @@ if __name__ == "__main__":
     test_data = SDSS_VOLUME_LIMITED(
         split="test",
         return_id=True,
-        x_ds=x_ds, 
-        y_catalog=y_catalog, 
+        x_ds=x_ds,
+        y_catalog=y_catalog,
         return_pos=True,
         return_mask_ratio=True,
         z_lim=0.200,
     )
 
     print(test_data[0])
-    #dataset = WWDCDataLoader(train_data)
+    # dataset = WWDCDataLoader(train_data)
     # print(data[0]["X"].max())
     # print(data[0]["X"].min())
     # print(data[0]["catalog"].keys())
-    #print(dataset)
+    # print(dataset)
 
     # check the lightning loader here.
     # Why isn't pre-processing not giving the

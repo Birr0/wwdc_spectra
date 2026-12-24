@@ -18,11 +18,6 @@ from timm.layers import trunc_normal_
 from huggingface_hub import PyTorchModelHubMixin
 
 
-        
-
-
-
-
 class VelocityField(nn.Module, PyTorchModelHubMixin):
     def __init__(self, code_dim, hidden_dim, conditional_dim, n_layers):
         super().__init__()
@@ -39,16 +34,14 @@ class VelocityField(nn.Module, PyTorchModelHubMixin):
         self.linears = nn.ModuleList(
             [nn.Linear(hidden_dim, hidden_dim) for _ in range(n_layers)]
         )
-        self.out_proj = nn.Linear(hidden_dim, code_dim) 
+        self.out_proj = nn.Linear(hidden_dim, code_dim)
 
-        self.cond_embed = ConditionEmbedder(
-            conditional_dim, hidden_dim
-        )
+        self.cond_embed = ConditionEmbedder(conditional_dim, hidden_dim)
         self.null_y = nn.Embedding(
             num_embeddings=1,
             embedding_dim=conditional_dim,
         )
-        # parameter for y embeddings
+        # parameter for y embeddings
 
     def forward(self, x_t: Tensor, t: Tensor, y: Tensor):
         t_embed = self.t_embedder(t).flatten(start_dim=1)
@@ -59,9 +52,9 @@ class VelocityField(nn.Module, PyTorchModelHubMixin):
 
         for adaln, lin in zip(self.ada_lns, self.linears):
             identity = x
-            modulated, gate = adaln(x, c) # replace with c here.
+            modulated, gate = adaln(x, c)  # replace with c here.
             x = self.act(lin(modulated))
-            x = identity + gate*x
+            x = identity + gate * x
         return self.out_proj(x)
 
 
@@ -77,7 +70,7 @@ class LightningFlowMatching(L.LightningModule):
         n_steps=10,
         n_layers=3,
         ckpt_path: str = None,
-        method="midpoint"
+        method="midpoint",
     ):
         super().__init__()
 
@@ -89,19 +82,14 @@ class LightningFlowMatching(L.LightningModule):
 
         # --- Models --- #
         self.vf = VelocityField(
-            code_dim,
-            hidden_dim,
-            get_conditional_len(catalog),
-            n_layers
+            code_dim, hidden_dim, get_conditional_len(catalog), n_layers
         )
         self.vf.apply(self._init_weights)
         self.base_model = base_model
 
         # --- Load Checkpoints --- #
         if ckpt_path:
-            self.vf_state_dict = torch.load(ckpt_path)[
-                "state_dict"
-            ]
+            self.vf_state_dict = torch.load(ckpt_path)["state_dict"]
             self.load_state_dict(self.vf_state_dict, strict=False)
             print("✅ Loaded state dict from checkpoint.")
             self.wrapped_vf = WrappedModel(self.vf)
@@ -111,12 +99,12 @@ class LightningFlowMatching(L.LightningModule):
             self.wrapped_vf = WrappedModel(self.vf)
         self.path = AffineProbPath(scheduler=CondOTScheduler())
         self.method = method
-        self.step_size = 1./n_steps
+        self.step_size = 1.0 / n_steps
 
     @property
     def T(self):
-        return torch.tensor([1., 0.], device=self.device)
-        #torch.linspace(1, 0, self.n_steps, device=self.device)
+        return torch.tensor([1.0, 0.0], device=self.device)
+        # torch.linspace(1, 0, self.n_steps, device=self.device)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
@@ -145,13 +133,13 @@ class LightningFlowMatching(L.LightningModule):
         # 2. Construct the Null y
         # Fetch the learned null vector and expand it to match the batch size
         null_idx = torch.zeros(batch_size, dtype=torch.long, device=y.device)
-        y_null = self.vf.null_y(null_idx) # Result shape: [batch_size, conditional_dim]
+        y_null = self.vf.null_y(null_idx)  # Result shape: [batch_size, conditional_dim]
 
         # 3. Double the tensors (Batch Doubling)
         # x_t and t are simply duplicated
         x_t_double = torch.cat([path_sample.x_t, path_sample.x_t], dim=0)
         t_double = torch.cat([path_sample.t, path_sample.t], dim=0)
-        
+
         # y is paired with y_null
         y_double = torch.cat([y, y_null], dim=0)
 
@@ -161,7 +149,7 @@ class LightningFlowMatching(L.LightningModule):
 
         # 5. Calculate loss against the doubled target
         u_target_double = torch.cat([path_sample.dx_t, path_sample.dx_t], dim=0)
-        
+
         loss = torch.pow(ut - u_target_double, 2).mean()
 
         self.log(f"{partition}_loss", loss)
@@ -188,7 +176,7 @@ class LightningFlowMatching(L.LightningModule):
             code = self.base_model.encode(X)
             if "orig" in embed_opt:
                 output["orig"] = code
-            
+
             if "cond" in embed_opt:
                 output["cond"] = self.solver.sample(
                     x_init=code,
@@ -210,6 +198,7 @@ class LightningFlowMatching(L.LightningModule):
                 )
         return output
 
+
 class LightningParamInference(L.LightningModule):
     def __init__(
         self,
@@ -221,7 +210,6 @@ class LightningParamInference(L.LightningModule):
         catalog,
         n_steps=10,
         ckpt_path: str = None,
-
     ):
         super().__init__()
 
@@ -267,7 +255,7 @@ class LightningParamInference(L.LightningModule):
 
     def base_step(self, batch, partition):
         y, params, _ = batch
-        batch_size = y.shape[0]
+        _batch_size = y.shape[0]
 
         x_0 = torch.randn_like(params)
         t = torch.rand(params.shape[0], device=params.device)
@@ -320,9 +308,10 @@ class LightningParamInference(L.LightningModule):
                 )
         return output
 
+
 # --- Main Test Script ---
 if __name__ == "__main__":
-    '''# 1. Hyperparameters
+    """# 1. Hyperparameters
     CODE_DIM = 10
     HIDDEN_DIM = 128
     BATCH_SIZE = 512
@@ -357,8 +346,8 @@ if __name__ == "__main__":
     mock_X = torch.randn(BATCH_SIZE, CODE_DIM)
     mock_y = torch.randn(BATCH_SIZE, 1 )# get_conditional_len(CATALOG))
     #mock_X = torch.randn(BATCH_SIZE, 10)
-    
-    
+
+
     batch = (mock_X, mock_y)
 
     print(get_conditional_len(CATALOG))
@@ -394,14 +383,17 @@ if __name__ == "__main__":
         print(f"❌ Training step failed: {e}")
         import traceback
         traceback.print_exc()
-    '''
+    """
+
     # --- Mocks for Missing Components ---
-    class PyTorchModelHubMixin: pass
+    class PyTorchModelHubMixin:
+        pass
 
     class BaseModel(nn.Module):
         def __init__(self, code_dim):
             super().__init__()
             self.code_dim = code_dim
+
         def encode(self, x):
             # Mock encoder: projects input to code_dim
             return torch.randn(x.size(0), self.code_dim)
@@ -416,14 +408,10 @@ if __name__ == "__main__":
         "fp": None,
         "join_method": "concat",
         "variables": {
-            "z": {
-                "name": "z",
-                "size": 1,
-                "processing_fn": None
-            },
+            "z": {"name": "z", "size": 1, "processing_fn": None},
         },
-        "drop_variables": []
-    } # Mock catalog
+        "drop_variables": [],
+    }  # Mock catalog
 
     # 2. Setup Data
     # Mock X: (Batch, Features), Mock y: (Batch, Cond_Dim)
@@ -434,13 +422,13 @@ if __name__ == "__main__":
     # 3. Initialize Model
     base_model = BaseModel(code_dim=CODE_DIM)
 
-    model = LightningFlowMatching( # LightningMeanFlowMatching(
+    model = LightningFlowMatching(  # LightningMeanFlowMatching(
         base_model=base_model,
         lr=1e-4,
         batch_size=BATCH_SIZE,
         code_dim=CODE_DIM,
         hidden_dim=HIDDEN_DIM,
-        catalog=CATALOG
+        catalog=CATALOG,
     )
 
     print("🚀 Initializing test run...")
@@ -452,6 +440,7 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"❌ Training step failed: {e}")
         import traceback
+
         traceback.print_exc()
 
     # 5. Check VelocityField Output Shape
@@ -460,6 +449,7 @@ if __name__ == "__main__":
     r = torch.rand(BATCH_SIZE, 1)
     t = torch.rand(BATCH_SIZE, 1)
     vf_out = model.vf(z, t, mock_y)
-        
-    print(f"📊 VelocityField Output Shape: {vf_out.shape} (Expected: [{BATCH_SIZE}, {CODE_DIM}])")
 
+    print(
+        f"📊 VelocityField Output Shape: {vf_out.shape} (Expected: [{BATCH_SIZE}, {CODE_DIM}])"
+    )
