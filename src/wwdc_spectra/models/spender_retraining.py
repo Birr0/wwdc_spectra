@@ -79,7 +79,13 @@ class LightningSpenderI(L.LightningModule):
 
 
 class RetrainedSpender(nn.Module):
-    """Load one reviewed encoder checkpoint, checking arm, seed and sample identity."""
+    """Load the trained volume-limited Spender model and freeze it for flow training.
+
+    Check that the checkpoint records the requested volume-sample label and
+    encoder seed, and that its saved hashes match the supplied sample manifest
+    and architecture-reference file. Load the trained weights, disable gradients
+    and keep the model in evaluation mode, including while the flow is trained.
+    """
 
     def __init__(self, checkpoint_path, architecture_checkpoint, sample_manifest, arm, seed):
         super().__init__()
