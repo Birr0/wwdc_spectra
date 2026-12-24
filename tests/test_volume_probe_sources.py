@@ -1,66 +1,68 @@
-"""Guard volume input normalization and original split membership."""
-
-import importlib.util
-from pathlib import Path
-import sys
-import unittest
+"""Check volume identities and splits through the shared preparation code."""
 
 import numpy as np
 import pandas as pd
+import pytest
 
-ROOT = Path("/home/birr0/Desktop/wwdc_spectra")
-sys.path.insert(0, str(ROOT / "results/table_2"))
-SCRIPT = Path(__file__).with_name("prepare_volume_probe_sources.py")
-if not SCRIPT.exists():
-    SCRIPT = ROOT / "results/table_2/prepare_volume_probe_sources.py"
-spec = importlib.util.spec_from_file_location("volume_sources", SCRIPT)
-m = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(m)
+from results.table_2.prepare_physical_probes import (
+    join_norm,
+    normalisation_source,
+    prepare_split,
+)
 
 
-class VolumeSourceTests(unittest.TestCase):
-    def frame(self):
-        x = np.arange(10, dtype=float)[None, :]
-        return pd.DataFrame(
-            dict(
-                id=["9007199254740993"],
-                Z=[0.1],
-                z=[99.0],
-                mask_ratio=[0.2],
-                orig=[x],
-                cond=[x],
-                uncond=[x],
-            )
-        )
-
-    def test_explicit_embedding_redshift_and_exact_ids(self):
-        f = m.canonical_source(self.frame(), redshift="Z", identifier="id")
-        self.assertEqual(f.z.tolist(), [0.1])
-        self.assertEqual(f.id.tolist(), ["9007199254740993"])
-        np.testing.assert_array_equal(f.cond.iloc[0], np.arange(10))
-        with self.assertRaisesRegex(ValueError, "Duplicate"):
-            m.canonical_source(
-                pd.concat([self.frame(), self.frame()]), redshift="Z", identifier="id"
-            )
-
-    def test_membership_and_values_must_match_original_split(self):
-        f = m.canonical_source(self.frame(), redshift="Z", identifier="id")
-        manifest = pd.DataFrame(
-            dict(
-                sid=[9007199254740993],
-                arm=["volume"],
-                split=["val"],
-                Z=[0.1],
-                mask_ratio=[0.2],
-            )
-        )
-        m.check_membership(f, manifest, "val")
-        with self.assertRaisesRegex(ValueError, "wrong split"):
-            m.check_membership(f, manifest, "train")
-        f.loc[0, "z"] = 0.15
-        with self.assertRaises(AssertionError):
-            m.check_membership(f, manifest, "val")
+@pytest.fixture
+def volume_samples(tmp_path):
+    path = tmp_path / "samples.parquet"
+    pd.DataFrame(
+        {
+            "sid": [9007199254740993, 9007199254740995],
+            "arm": ["volume", "volume"],
+            "split": ["val", "train"],
+            "Z": [0.1, 0.2],
+            "norm": [10.0, 20.0],
+        }
+    ).to_parquet(path, index=False)
+    return path
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_volume_ids_and_redshift_are_loaded_without_rounding(volume_samples):
+    source, _ = normalisation_source("val", volume_samples)
+    assert source.sid.tolist() == [9007199254740993]
+    assert source.z_source.tolist() == [0.1]
+    assert source.norm.tolist() == [10.0]
+
+
+def test_wrong_split_and_redshift_mismatch_are_rejected(volume_samples):
+    frame = pd.DataFrame({"sid": [9007199254740993], "z": [0.1]})
+    source, _ = normalisation_source("train", volume_samples)
+    with pytest.raises(ValueError, match="Missing spectrum IDs"):
+        join_norm(frame, source)
+    source, _ = normalisation_source("val", volume_samples)
+    matched, _ = join_norm(frame, source)
+    assert matched.sid.tolist() == frame.sid.tolist()
+    frame.loc[0, "z"] = 0.15
+    with pytest.raises(ValueError, match="Redshift mismatch"):
+        join_norm(frame, source)
+
+
+def test_shared_preparation_uses_embedding_redshift_and_rejects_duplicates(tmp_path):
+    path = tmp_path / "embeddings.parquet"
+    frame = pd.DataFrame(
+        {
+            "id": ["9007199254740993"],
+            "z": [0.1],
+            "Z": [99.0],
+            "mask_ratio": [0.2],
+            "cond": [np.arange(10, dtype=float)],
+        }
+    )
+    catalogue = pd.DataFrame({"sid": [9007199254740993]})
+    frame.to_parquet(path, index=False)
+    selected, _ = prepare_split([path], catalogue, ["cond"], ["z"], 0.5)
+    assert selected.sid.tolist() == [9007199254740993]
+    assert selected.z.tolist() == [0.1]
+    np.testing.assert_array_equal(selected.cond.iloc[0], np.arange(10))
+    pd.concat([frame, frame]).to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="Duplicate"):
+        prepare_split([path], catalogue, ["cond"], ["z"], 0.5)
