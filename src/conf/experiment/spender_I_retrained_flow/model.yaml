@@ -1,7 +1,7 @@
 code_dim: 10
 
 lightning_loader:
-  _target_: wwdc_spectra.models.retrained_spectra.LightningFlowMatching
+  _target_: wwdc_spectra.models.model.LightningFlowMatching
   base_model:
     _target_: wwdc_spectra.models.spender_retraining.RetrainedSpender
     checkpoint_path: ${encoder_checkpoint}
@@ -14,6 +14,11 @@ lightning_loader:
   hidden_dim: 1024
   catalog: ${data.y_catalog}
   batch_size: ${data.loader.batch_size}
+  # Preserve the volume recipe while sharing the flow implementation.
+  independent_noise: true
+  freeze_encoder: true
+  log_loss_components: true
+  unconditional_loss_weight: 0.5
   use_conditional_prior: false
   max_beta: 0.0
   # The WWDC class's default; its config never set n_steps.
