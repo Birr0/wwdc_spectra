@@ -25,12 +25,16 @@
 #   "python-dotenv==1.2.2",
 # ]
 # ///
-"""Reproduction runner for the symbolic-regression paper's flow recipes.
+"""Reproduce the normalisation-conditioned flow recipe used by the SR analysis.
 
-Intended to train flows or generate embeddings from archived spectrum splits,
-as described in docs/SYMBOLIC_REGRESSION_TRAINING.md. We have not verified whether this script
-was used to generate the published symbolic-regression models or results.
-The volume-limited spectra retraining uses training/train_retrained.py instead.
+The norm arm uses the saved configuration of norm_20261012183217_0, identified
+in the symbolic-regression input manifest. It trains a flow conditioned on
+training-standardised log10 spectral normalisation, with frozen Spender weights.
+The redshift arm provides the comparison flow; both arms can generate embeddings.
+
+Archived-checkpoint inference was checked on 32 rows per split; full retraining
+has not been shown to recreate the historical weights. See docs/SR_NORMALISATION_FLOW.md.
+The volume-limited autoencoder training uses training/train_retrained.py instead.
 """
 
 import argparse
