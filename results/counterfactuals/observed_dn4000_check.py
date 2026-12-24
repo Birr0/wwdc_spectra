@@ -76,7 +76,9 @@ def distribution(values):
     finite = values[np.isfinite(values)]
     if not len(finite):
         raise ValueError("No finite indices for comparison")
-    quantiles = np.quantile(finite, [0, 0.01, 0.16, 0.5, 0.84, 0.99, 1]) # get quantiles
+    quantiles = np.quantile(
+        finite, [0, 0.01, 0.16, 0.5, 0.84, 0.99, 1]
+    )  # get quantiles
     return dict(
         n=len(finite),
         **dict(

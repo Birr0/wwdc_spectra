@@ -320,68 +320,84 @@ def test_standardise():
 
 def test_prepare_only_volume_rows_with_aligned_spectral_cache(tmp_path, monkeypatch):
     """Omit control candidates without changing split membership or cache alignment."""
-    rows = pd.DataFrame({
-        'sid': [11, 12, 13, 14, 15],
-        'VAC_ID': [11, 12, 13, 14, 15],
-        'split': ['train', 'train', 'val', 'test', 'train'],
-        'source_row': [0, 1, 0, 0, 2],
-        'Z': [0.10, 0.11, 0.12, 0.13, 0.14],
-        'ABSMAG_r': [-22., -19., -22., -22., -22.],
-        'volume': [True, False, True, True, True],
-        'cache_row': [0, 1, 2, 3, 4],
-    })
+    rows = pd.DataFrame(
+        {
+            "sid": [11, 12, 13, 14, 15],
+            "VAC_ID": [11, 12, 13, 14, 15],
+            "split": ["train", "train", "val", "test", "train"],
+            "source_row": [0, 1, 0, 0, 2],
+            "Z": [0.10, 0.11, 0.12, 0.13, 0.14],
+            "ABSMAG_r": [-22.0, -19.0, -22.0, -22.0, -22.0],
+            "volume": [True, False, True, True, True],
+            "cache_row": [0, 1, 2, 3, 4],
+        }
+    )
     from types import SimpleNamespace
+
     raw = {split: SimpleNamespace(_fingerprint=split) for split in retraining.SPLITS}
-    monkeypatch.setattr(retraining, 'select_candidates', lambda *a, **k: (raw, rows, {}, [], -21.))
-    monkeypatch.setattr(retraining.SpenderSDSS, '_wave_obs', torch.arange(4))
+    monkeypatch.setattr(
+        retraining, "select_candidates", lambda *a, **k: (raw, rows, {}, [], -21.0)
+    )
+    monkeypatch.setattr(retraining.SpenderSDSS, "_wave_obs", torch.arange(4))
     processed = []
 
     def prepare_row(record):
         split, source_row, z, mask_limit = record
         processed.append((split, source_row))
         good = source_row != 2
-        return np.full(4, z, dtype=np.float32), np.ones(4, dtype=np.float32), 1., 0.1, good
+        return (
+            np.full(4, z, dtype=np.float32),
+            np.ones(4, dtype=np.float32),
+            1.0,
+            0.1,
+            good,
+        )
 
     class SerialPool:
         def __init__(self, *args, **kwargs):
             pass
+
         def __enter__(self):
             return self
+
         def __exit__(self, *args):
             pass
+
         def map(self, fn, records, **kwargs):
             return map(fn, records)
 
-    monkeypatch.setattr(retraining, '_prepare_row', prepare_row)
-    monkeypatch.setattr(retraining, 'ProcessPoolExecutor', SerialPool)
-    clashes = tmp_path / 'clashes.csv'
-    clashes.write_text('stored_specobjid\n')
-    output = tmp_path / 'prepared'
-    retraining.prepare_samples('unused', 'unused', 'unused', clashes, output)
-    selected = pd.read_parquet(output / 'samples.parquet')
+    monkeypatch.setattr(retraining, "_prepare_row", prepare_row)
+    monkeypatch.setattr(retraining, "ProcessPoolExecutor", SerialPool)
+    clashes = tmp_path / "clashes.csv"
+    clashes.write_text("stored_specobjid\n")
+    output = tmp_path / "prepared"
+    retraining.prepare_samples("unused", "unused", "unused", clashes, output)
+    selected = pd.read_parquet(output / "samples.parquet")
     assert selected.sid.tolist() == [11, 13, 14]
-    assert selected.split.tolist() == ['train', 'val', 'test']
-    assert selected.arm.eq('volume').all()
-    assert ('train', 1) not in processed
+    assert selected.split.tolist() == ["train", "val", "test"]
+    assert selected.arm.eq("volume").all()
+    assert ("train", 1) not in processed
     assert len(processed) == 4
-    flux = np.load(output / 'flux.npy')
+    flux = np.load(output / "flux.npy")
     np.testing.assert_allclose(flux[selected.cache_row, 0], selected.Z)
-    audit = json.loads((output / 'audit.json').read_text())
-    assert 'sample_seed' not in audit
-    assert audit['final_counts'] == {'volume': {'train': 1, 'val': 1, 'test': 1}}
-    assert audit['samples_sha256'] == retraining.file_sha256(output / 'samples.parquet')
+    audit = json.loads((output / "audit.json").read_text())
+    assert "sample_seed" not in audit
+    assert audit["final_counts"] == {"volume": {"train": 1, "val": 1, "test": 1}}
+    assert audit["samples_sha256"] == retraining.file_sha256(output / "samples.parquet")
 
 
 def test_legacy_manifest_keeps_volume_rows_only(sample_dir):
     """Historical control rows may remain in saved manifests without being loaded."""
-    path = sample_dir / 'samples.parquet'
+    path = sample_dir / "samples.parquet"
     rows = pd.read_parquet(path)
-    pd.concat([rows, rows.assign(arm='flux')], ignore_index=True).to_parquet(path, index=False)
-    audit_path = sample_dir / 'audit.json'
+    pd.concat([rows, rows.assign(arm="flux")], ignore_index=True).to_parquet(
+        path, index=False
+    )
+    audit_path = sample_dir / "audit.json"
     audit = json.loads(audit_path.read_text())
-    audit['samples_sha256'] = retraining.file_sha256(path)
+    audit["samples_sha256"] = retraining.file_sha256(path)
     audit_path.write_text(json.dumps(audit))
-    dataset = retraining.RetrainingSpectra(sample_dir, 'volume', 'val')
+    dataset = retraining.RetrainingSpectra(sample_dir, "volume", "val")
     assert dataset.rows.sid.tolist() == [11, 12]
-    with pytest.raises(ValueError, match='Only the volume-limited'):
-        retraining.RetrainingSpectra(sample_dir, 'flux', 'val')
+    with pytest.raises(ValueError, match="Only the volume-limited"):
+        retraining.RetrainingSpectra(sample_dir, "flux", "val")

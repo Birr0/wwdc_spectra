@@ -44,7 +44,9 @@ class PhysicalProbeTests(unittest.TestCase):
 
     def test_rejects_overlap_and_duplicate_ids(self):
         with self.assertRaisesRegex(ValueError, "overlap"):
-            run_comparison(self.frame(), self.frame(1000), self.frame(), targets=["lgm_tot_p50"])
+            run_comparison(
+                self.frame(), self.frame(1000), self.frame(), targets=["lgm_tot_p50"]
+            )
         d = self.frame()
         d.loc[1, "sid"] = d.loc[0, "sid"]
         with self.assertRaisesRegex(ValueError, "Duplicate"):

@@ -32,7 +32,7 @@ def dn4000(spectra, wave, *, log=False, err=None, return_coverage=False):
         Whether wavelength sampling is logarithmic; not a logarithm of Dn4000.
     err : array-like, optional
         One-sigma pixel errors in the same F_lambda units and shape as spectra.
-        Must be finite, nonnegative and unmasked wherever flux is unmasked. 
+        Must be finite, nonnegative and unmasked wherever flux is unmasked.
         Only used for observed spectra.
     return_coverage : bool, optional
         Append a dictionary of MaNGA DAP blue_incomplete and red_incomplete
@@ -111,7 +111,9 @@ def dn4000(spectra, wave, *, log=False, err=None, return_coverage=False):
             continue  # reject non-positive band fluxes
         result.flat[i] = measured.index[0]  # save the measurement to the storage array
         if error_rows is not None:
-            index_error.flat[i] = measured.index_err[0] # set index error from measured if err has been specified in the case of observed spectra
+            index_error.flat[i] = measured.index_err[
+                0
+            ]  # set index error from measured if err has been specified in the case of observed spectra
     if return_coverage:
         return (result, coverage) if err is None else (result, index_error, coverage)
     return result if err is None else (result, index_error)

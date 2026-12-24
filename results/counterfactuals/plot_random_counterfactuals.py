@@ -18,9 +18,9 @@ import scienceplots  # noqa: F401
 ROOT = Path(__file__).resolve().parents[2]
 NOTE = ROOT / "papers/wwdc_spectra/reviewer/additional_note_aas"
 sys.path.insert(0, str(ROOT))
-from results.counterfactuals.pipeline import load_flow, load_spender
-from wwdc_spectra.data.sdss_retraining import RetrainingSpectra
-from spender.data.sdss import SDSS
+from results.counterfactuals.pipeline import load_flow, load_spender  # noqa: E402 - repository path set above
+from wwdc_spectra.data.sdss_retraining import RetrainingSpectra  # noqa: E402 - repository path set above
+from spender.data.sdss import SDSS  # noqa: E402 - repository path set above
 
 OUT = NOTE / "random_counterfactuals"
 RNG_SEED = 42
@@ -133,14 +133,14 @@ def main():
         )
         cmap = mpl.colors.LinearSegmentedColormap.from_list(
             "redshift", plt.cm.viridis(np.linspace(0, 0.9, 256))
-        ) # redshift colour map
+        )  # redshift colour map
         mapping = mpl.cm.ScalarMappable(
             norm=mpl.colors.Normalize(targets.min(), targets.max()), cmap=cmap
-        ) # normalise z map
+        )  # normalise z map
         # Axis 0 contains the three flow seeds; retain target, galaxy and wavelength.
         mean_spectra = np.mean(spectra, axis=0)
-        seed_std = np.std(spectra, axis=0, ddof=1) # sample std
-        for i in range(5): 
+        seed_std = np.std(spectra, axis=0, ddof=1)  # sample std
+        for i in range(5):
             left, right = axes[i]
             left.plot(observed_wave[i], observed[i], color=".65", lw=0.5)
             for k, z in enumerate(targets):
@@ -168,9 +168,7 @@ def main():
                 title=f"Example {i + 1}: $z={rows.Z.iloc[i]:.5f}$",
                 ylabel="Normalised flux",
             )
-            right.set(
-                title="", ylabel="Flux difference from reconstruction"
-            )
+            right.set(title="", ylabel="Flux difference from reconstruction")
             right.axhline(0, color=".5", lw=0.6, ls=":")
             for ax in axes[i]:
                 ax.set_xlim(3650, 7950)
