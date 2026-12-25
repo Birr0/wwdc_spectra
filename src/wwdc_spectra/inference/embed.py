@@ -16,7 +16,7 @@ from wwdc_spectra.inference.modules import create_lightning_loader
 log = logging.getLogger(__name__)
 
 
-def _columns(model, batch, embed_opt):
+def _columns(model, batch, embed_opt, device="cpu"):
     """Preserve the established output columns for each dataset's batch format."""
     dictionary = isinstance(batch, Mapping)
     if dictionary:
@@ -24,7 +24,9 @@ def _columns(model, batch, embed_opt):
     else:
         x, y, spec_id, obj_id, ra, dec, z, mask_ratio = batch
     with torch.inference_mode():
-        predictions = model.predict_step(x, y, embed_opt=embed_opt)
+        predictions = model.predict_step(
+            x.to(device), y.to(device), embed_opt=embed_opt
+        )
     columns = {key: value.detach().cpu().tolist() for key, value in predictions.items()}
     if dictionary:
         columns["y"] = y.detach().cpu().tolist()
@@ -52,7 +54,16 @@ def run_embedding(cfg, *, shard_batches=False, require_checkpoint=False):
 
     Original runs write one compressed embeddings.parquet per split. Retrained
     runs use numbered batch shards. Neither path creates or changes data splits.
+    ``embedding_device`` selects CPU (default) or CUDA. Only spectrum and
+    condition tensors move to that device; catalogue metadata stays on CPU.
     """
+    device = torch.device(cfg.get("embedding_device", "cpu"))
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested for embedding but is unavailable")
+    if device.type == "cuda":
+        # Keep inference in float32 rather than reduced-precision TF32 kernels.
+        torch.set_float32_matmul_precision("highest")
+        torch.backends.cudnn.allow_tf32 = False
     seed_everything(cfg.seed, workers=True)
     data = hydra.utils.instantiate(cfg.data.loader)
     data.setup()
@@ -69,7 +80,8 @@ def run_embedding(cfg, *, shard_batches=False, require_checkpoint=False):
     if require_checkpoint and not cfg.lightning_loader.get("ckpt_path"):
         raise ValueError("Supply an explicit flow_checkpoint path.")
     cfg, model_id, _ = create_lightning_loader(cfg)
-    model = hydra.utils.instantiate(cfg.lightning_loader)
+    model = hydra.utils.instantiate(cfg.lightning_loader).to(device).eval()
+    log.info("Embedding on %s", device)
     for name in methods:
         if name not in loaders:
             continue
@@ -81,7 +93,7 @@ def run_embedding(cfg, *, shard_batches=False, require_checkpoint=False):
             for index, batch in enumerate(loaders[name]):
                 if cfg.batch_limit is not None and index >= cfg.batch_limit:
                     break
-                table = pa.table(_columns(model, batch, cfg.embed_opt))
+                table = pa.table(_columns(model, batch, cfg.embed_opt, device))
                 if shard_batches:
                     path.mkdir(parents=True, exist_ok=True)
                     pq.write_table(table, path / f"{index}.parquet")

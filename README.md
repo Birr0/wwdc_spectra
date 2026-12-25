@@ -187,13 +187,17 @@ For online training logs, run `wandb login` first and append
 `--wandb-project YOUR_PROJECT --wandb-entity YOUR_ENTITY`. Without these options,
 training uses CSV logs. Run inside `tmux` or another persistent session for a
 long unattended run. The runner stops on failure and records the failed stage;
-existing output directories are refused to protect earlier results.
+existing output directories are refused to protect earlier results unless
+`--resume` is supplied. Resume skips stages with matching completed-command
+records and checks input fingerprints, environment versions and run arguments.
+An interrupted stage restarts; it does not resume an unfinished training optimizer.
 
 The configs are `experiment/spender_{I,II}_latent_flow/train` and `embed`.
 Training uses AdamW at `1e-4`, batch size 512, hidden width 1024, three layers,
 FP16 mixed precision, at most 100 epochs, and early stopping on validation loss
 (patience 10, minimum improvement `1e-4`). Embedding loads the lowest-validation-loss
-checkpoint and uses 20 midpoint integration steps. Redshift conditioning uses
+checkpoint and uses 20 midpoint integration steps on the GPU. Pass
+`--embedding-device cpu` for CPU inference. Redshift conditioning uses
 raw catalogue `Z`; these flux-limited models do not use the volume training scaler.
 The existing data splits and shared original spectral preprocessing are retained.
 

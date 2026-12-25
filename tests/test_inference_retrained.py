@@ -87,7 +87,7 @@ def test_embedding_preserves_columns_ids_conditions_and_split_selection(
             opened.append("test")
             return batches["test"]
 
-    class Model:
+    class Model(torch.nn.Module):
         def predict_step(self, x, y, embed_opt):
             values = {"orig": x, "cond": x + y, "uncond": x - y}
             return {name: values[name] for name in embed_opt}

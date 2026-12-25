@@ -39,6 +39,21 @@ def common_overrides(model, seed, output, workers):
 def run_stage(stage, arguments, output, environment):
     """Run an existing entry point and retain its command, log and exit status."""
     command = [sys.executable, *arguments]
+    previous = output / "logs" / f"{stage}.json"
+    if previous.exists():
+        saved = json.loads(previous.read_text())
+        if saved["status"] == "complete":
+            if saved["command"] != command:
+                raise ValueError(f"Completed stage command changed: {stage}")
+            print(f"Already complete: {stage}", flush=True)
+            return
+    log_path = output / "logs" / f"{stage}.log"
+    if log_path.exists():
+        log_path.rename(
+            log_path.with_suffix(
+                f".interrupted-{datetime.now(timezone.utc):%Y%m%d%H%M%S}.log"
+            )
+        )
     record = dict(
         stage=stage,
         command=command,
@@ -76,6 +91,12 @@ def main():
         help="New directory; existing directories are never overwritten",
     )
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--embedding-device", choices=["cpu", "cuda"], default="cuda")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip recorded completed stages in an existing run",
+    )
     parser.add_argument("--wandb-project", help="Enable online W&B training logs")
     parser.add_argument("--wandb-entity")
     parser.add_argument(
@@ -97,8 +118,10 @@ def main():
 
     if not torch.cuda.is_available():
         parser.error("A CUDA-capable PyTorch installation is required")
-    output.mkdir(parents=True, exist_ok=False)
-    (output / "logs").mkdir()
+    if args.resume and not (output / "manifest.json").is_file():
+        parser.error("resume requires an existing run manifest")
+    output.mkdir(parents=True, exist_ok=args.resume)
+    (output / "logs").mkdir(exist_ok=args.resume)
     env = dict(
         os.environ,
         DATA_ROOT=str(data_root),
@@ -136,7 +159,22 @@ def main():
         },
         protocol="Published frozen Spender I/II; six fresh flows; best validation checkpoints; historical Table 1 probes",
     )
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_path = output / "manifest.json"
+    if args.resume:
+        original = json.loads(manifest_path.read_text())
+        for key in ("dataset", "versions"):
+            if original[key] != manifest[key]:
+                raise ValueError(f"Resume {key} differs from the original run")
+        for key, value in original["arguments"].items():
+            if (
+                key not in {"resume", "embedding_device"}
+                and value != manifest["arguments"][key]
+            ):
+                raise ValueError(f"Resume argument changed: {key}")
+        manifest_path = (
+            output / f"resume-{datetime.now(timezone.utc):%Y%m%d%H%M%S}.json"
+        )
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     del raw
     for model in MODELS:
         for index, seed in enumerate(SEEDS[:1] if args.smoke else SEEDS):
@@ -181,6 +219,7 @@ def main():
                 f"lightning_loader.ckpt_path={checkpoint}",
                 "+lightning_loader.n_steps=20",
                 "splits=[train,val,test]",
+                f"+embedding_device={args.embedding_device}",
             ]
             for split in ("train", "val", "test"):
                 for key in ("return_id", "return_pos", "return_mask_ratio"):
