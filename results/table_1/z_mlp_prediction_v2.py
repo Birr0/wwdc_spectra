@@ -1,6 +1,7 @@
 import os
 import joblib
 import argparse
+from pathlib import Path
 
 import numpy as np
 from dotenv import load_dotenv
@@ -35,8 +36,15 @@ if __name__ == "__main__":
         help="Embed type: orig, cond or uncond",
     )
     p.add_argument(
-        "--base_model", type=str, default="spender-I", help="Base model: spender I/II"
+        "--base_model", type=str, default="spender_I", help="Base model: spender I/II"
     )
+
+    p.add_argument(
+        "--embeddings-root",
+        type=Path,
+        help="Directory with train/ and test/ Parquet shards",
+    )
+    p.add_argument("--output-directory", type=Path, default=Path("."))
 
     args = p.parse_args()
     idx = args.idx
@@ -45,7 +53,9 @@ if __name__ == "__main__":
 
     print(idx, embed_type)
 
-    if base_model == "spender_I":
+    if args.embeddings_root is not None:
+        fp = str(args.embeddings_root)
+    elif base_model == "spender_I":
         fp = f"{DATA_ROOT}/sdss_II/spender_I_flow_v2/embeddings/7655991_{idx}"
     elif base_model == "spender_II":
         fp = f"{DATA_ROOT}/sdss_II/spender_II_flow_v2/embeddings/7655992_{idx}"
@@ -53,6 +63,7 @@ if __name__ == "__main__":
         print("Base model not accepted.")
 
     print(fp)
+    args.output_directory.mkdir(parents=True, exist_ok=True)
     data_files = {
         "train": f"{fp}/train/*.parquet",
         "test": f"{fp}/test/*.parquet",
@@ -95,13 +106,20 @@ if __name__ == "__main__":
     # 4. Store metrics for a summary table
     results_list.append({"dataset_index": idx, "embed_type": embed_type, "r2": r2})
 
-    os.makedirs(f"./mlp_models_{base_model}_v2", exist_ok=True)
-    os.makedirs(f"./mlp_predictions_{base_model}_v2", exist_ok=True)
+    os.makedirs(args.output_directory / f"mlp_models_{base_model}_v2", exist_ok=True)
+    os.makedirs(
+        args.output_directory / f"mlp_predictions_{base_model}_v2", exist_ok=True
+    )
 
-    joblib.dump(model, f"./mlp_models_{base_model}_v2/{embed_type}_{idx}.joblib")
+    joblib.dump(
+        model,
+        args.output_directory / f"mlp_models_{base_model}_v2/{embed_type}_{idx}.joblib",
+    )
 
     # Create summary DataFrame
     df_results = pd.DataFrame(results_list)
     df_results.to_csv(
-        f"./mlp_predictions_{base_model}_v2/{embed_type}_{idx}.csv", index=False
+        args.output_directory
+        / f"mlp_predictions_{base_model}_v2/{embed_type}_{idx}.csv",
+        index=False,
     )

@@ -26,3 +26,15 @@ From the repository root:
 ```bash
 .venv/bin/python results/table_1/export_redshift_table.py
 ```
+
+## Full training reproduction
+
+Use [`reproduce_redshift.py`](reproduce_redshift.py) to train the six flows,
+generate all split embeddings, refit all probes and export the table. The
+[main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
+lists the required data, smoke check, full command and optional W&B logging.
+
+For refitting individual probes with new embeddings, supply
+`--embeddings-root /path/to/embeddings/best --output-directory /path/to/new/scores`
+to either prediction script. This avoids the historical hardcoded run layout
+and preserves the archived results. The fitting recipe is unchanged.

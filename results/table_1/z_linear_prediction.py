@@ -1,6 +1,7 @@
 import os
 import joblib
 import argparse
+from pathlib import Path
 
 import numpy as np
 from dotenv import load_dotenv
@@ -38,6 +39,13 @@ if __name__ == "__main__":
         "--base_model", type=str, default="spender_I", help="Base model: spender I/II"
     )  # Fixed default to match your if-statement
 
+    p.add_argument(
+        "--embeddings-root",
+        type=Path,
+        help="Directory with train/ and test/ Parquet shards",
+    )
+    p.add_argument("--output-directory", type=Path, default=Path("."))
+
     args = p.parse_args()
     idx = args.idx
     embed_type = args.embed_type
@@ -45,7 +53,9 @@ if __name__ == "__main__":
 
     print(idx, embed_type)
 
-    if base_model == "spender_I":
+    if args.embeddings_root is not None:
+        fp = str(args.embeddings_root)
+    elif base_model == "spender_I":
         fp = f"{DATA_ROOT}/sdss_II/spender_I_flow_v2/embeddings/7655991_{idx}"
     elif base_model == "spender_II":
         fp = f"{DATA_ROOT}/sdss_II/spender_II_flow_v2/embeddings/7655992_{idx}"
@@ -53,6 +63,7 @@ if __name__ == "__main__":
         print("Base model not accepted.")
 
     print(fp)
+    args.output_directory.mkdir(parents=True, exist_ok=True)
     data_files = {
         "train": f"{fp}/train/*.parquet",
         "test": f"{fp}/test/*.parquet",
@@ -88,13 +99,21 @@ if __name__ == "__main__":
     results_list.append({"dataset_index": idx, "embed_type": embed_type, "r2": r2})
 
     # Updated directories to reflect the linear model
-    os.makedirs(f"./linear_models_{base_model}_v2", exist_ok=True)
-    os.makedirs(f"./linear_predictions_{base_model}_v2", exist_ok=True)
+    os.makedirs(args.output_directory / f"linear_models_{base_model}_v2", exist_ok=True)
+    os.makedirs(
+        args.output_directory / f"linear_predictions_{base_model}_v2", exist_ok=True
+    )
 
-    joblib.dump(model, f"./linear_models_{base_model}_v2/{embed_type}_{idx}.joblib")
+    joblib.dump(
+        model,
+        args.output_directory
+        / f"linear_models_{base_model}_v2/{embed_type}_{idx}.joblib",
+    )
 
     # Create summary DataFrame
     df_results = pd.DataFrame(results_list)
     df_results.to_csv(
-        f"./linear_predictions_{base_model}_v2/{embed_type}_{idx}.csv", index=False
+        args.output_directory
+        / f"linear_predictions_{base_model}_v2/{embed_type}_{idx}.csv",
+        index=False,
     )

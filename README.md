@@ -63,7 +63,7 @@ Reviewer-report instructions and materials are excluded from this release.
 | Input | Required files and location |
 | --- | --- |
 | Archived SDSS splits | Hugging Face `DatasetDict` at `$DATA_ROOT/sdss/sdss_II_catalog`, including `dataset_dict.json` and train/validation/test Arrow data. Preserve the original split membership and order; do not make new random splits. |
-| Original embeddings | Spender I runs `7655991_0`, `7655991_1`, `7655991_2` and Spender II runs `7655992_0`, `7655992_1`, `7655992_2`, with `train/`, `val/`, `test/` Parquet shards. Figure 1 uses run 0; Table 1 uses all three. The older scripts expect `$DATA_ROOT/sdss_II/spender_I_flow_v2/embeddings/` and the corresponding `spender_II_flow_v2/embeddings/`; set their `fp` paths if your archive has a different layout. |
+| Original embeddings | Spender I runs `7655991_0`, `7655991_1`, `7655991_2` and Spender II runs `7655992_0`, `7655992_1`, `7655992_2`, with `train/`, `val/`, `test/` Parquet shards. Figure 1 uses run 0; Table 1 uses all three. The older scripts expect `$DATA_ROOT/sdss_II/spender_I_flow_v2/embeddings/` and the corresponding `spender_II_flow_v2/embeddings/`; pass `--embeddings-root` to the probe scripts if your archive has a different layout. |
 | Saved redshift results | The 36 CSVs in `results/table_1/{linear,mlp}_predictions_spender_{I,II}_v2/` are sufficient to regenerate Table 1 without refitting. Saved t-SNE coordinates are under `results/figure_1/tsne_embeddings/`. |
 | Prepared volume samples | `$DATA_ROOT/sdss_II/spender_I_volume_samples_v1/`: `samples.parquet`, `flux.npy`, `weight.npy`, and `audit.json`. Keep these together: the loader verifies the sample hash and array shapes. |
 | Volume model artifacts | Encoder seed 42: `spender_I_retrain_pilot_v1_volume/seed_42/ckpts/best.ckpt`; flows: `spender_I_retrained_flow_pilot_v2_volume/seed_{seed}/ckpts/last.ckpt` for seeds 42–44, all under `$DATA_ROOT/sdss_II/`. Keep each flow's `metrics/flow_volume_seed{seed}/version_0/hparams.yaml`, which supplies its trained redshift scaler. Also supply the published `spender.sdss.paperI-08798cbc.pt` architecture weights. |
@@ -153,6 +153,62 @@ use its returned filename as `architecture_checkpoint`.
 
 The radius downloader requires the prepared sample and DR8 catalogues first.
 Existing calibration/radius files are validated without being replaced.
+
+### Retrain the flux-limited flows and reproduce Table 1
+
+This trains fresh conditional flows on the published, frozen Spender I and II
+encoders (10 and 6 latent dimensions), using seeds 42–44 for each. It then
+regenerates train/validation/test embeddings, fits all 36 redshift probes, and
+exports the table. It does not retrain the published Spender autoencoders.
+
+Required inputs are the archived `$DATA_ROOT/sdss/sdss_II_catalog` DatasetDict
+above and the published `sdss_I`/`sdss_II` weights, which `spender.hub.load`
+downloads on first use. No archived flow checkpoints or embeddings are needed.
+The small public figure archive does **not** contain the raw training splits.
+Use a CUDA-capable PyTorch installation compatible with your GPU; verify with
+`.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
+
+From the repository root, first test the complete route with small batches:
+
+```bash
+.venv/bin/python results/table_1/reproduce_redshift.py \
+  --data-root "$DATA_ROOT" --output "$PWD/outputs/redshift_smoke" --smoke
+```
+
+Then run the full reproduction, using a **new** output directory:
+
+```bash
+.venv/bin/python results/table_1/reproduce_redshift.py \
+  --data-root "$DATA_ROOT" --output "$PWD/outputs/redshift_reproduction" \
+  --workers 4
+```
+
+For online training logs, run `wandb login` first and append
+`--wandb-project YOUR_PROJECT --wandb-entity YOUR_ENTITY`. Without these options,
+training uses CSV logs. Run inside `tmux` or another persistent session for a
+long unattended run. The runner stops on failure and records the failed stage;
+existing output directories are refused to protect earlier results.
+
+The configs are `experiment/spender_{I,II}_latent_flow/train` and `embed`.
+Training uses AdamW at `1e-4`, batch size 512, hidden width 1024, three layers,
+FP16 mixed precision, at most 100 epochs, and early stopping on validation loss
+(patience 10, minimum improvement `1e-4`). Embedding loads the lowest-validation-loss
+checkpoint and uses 20 midpoint integration steps. Redshift conditioning uses
+raw catalogue `Z`; these flux-limited models do not use the volume training scaler.
+The existing data splits and shared original spectral preprocessing are retained.
+
+Table 1 retains its historical probe recipe: OLS and an unscaled `(64, 64)` MLP,
+random state 42, batch size 256, at most 500 iterations, with sklearn internal
+early stopping. This is distinct from the explicit-validation physical probes.
+It excludes fully masked spectra (`mask_ratio == 1`), not the Table 2 quality
+cuts. The table reports test R² mean and sample SD across three flow runs.
+
+Outputs include `manifest.json` (source commit, input fingerprints and package
+versions), `logs/` (exact commands and stage logs), `status.json`, six model
+folders containing checkpoints and embeddings, `scores/`, and
+`redshift_prediction.tex`. Smoke outputs are not manuscript results and do not
+produce the full table. GPU/software changes can change freshly trained scores;
+compare them with the archived scores rather than expecting bitwise identity.
 
 ### Train the volume-limited Spender and flows
 
