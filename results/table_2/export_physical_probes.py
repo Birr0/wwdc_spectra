@@ -159,11 +159,14 @@ def render_table(scores: pd.DataFrame, targets: list[str], suffix: str) -> str:
     )
 
 
-def render_comparison_table(scores: pd.DataFrame) -> str:
-    """Render comparison tabular contents, without manuscript captions or colours.
+def render_comparison_table(
+    scores: pd.DataFrame, include_counts: bool = False, review_numbers: bool = False
+) -> str:
+    """Render comparison contents without changing manuscript captions.
 
     Use scores validated by load_results so every arm has identical rows
-    within each target. MLP cells are means over training seeds.
+    within each target. MLP cells are means over training seeds. Optional number
+    formatting uses the manuscript-defined ResultNumber command.
     """
     arms = ["orig", "uncond", "cond", "orig+z", "cond+z", "orig+z+flux", "cond+z+flux"]
     headings = [
@@ -175,10 +178,16 @@ def render_comparison_table(scores: pd.DataFrame) -> str:
         r"\shortstack{Orig.+$z$\\+$\log_{10}N$}",
         r"\shortstack{Cond.+$z$\\+$\log_{10}N$}",
     ]
+
+    def number(value):
+        return r"\ResultNumber{" + value + "}" if review_numbers else value
+
+    columns = "llrrrrrrrr" if include_counts else "llrrrrrrr"
+    count_heading = r"$N_{\rm test}$ & " if include_counts else ""
     lines = [
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}" + columns + "@{}}",
         r"\toprule",
-        r"Target & Probe & " + " & ".join(headings) + r" \\",
+        r"Target & Probe & " + count_heading + " & ".join(headings) + r" \\",
         r"\midrule",
     ]
     compact_labels = {
@@ -199,9 +208,15 @@ def render_comparison_table(scores: pd.DataFrame) -> str:
                 label if probe == "Linear" else "",
                 probe,
             ]
+            if include_counts:
+                cells.append(
+                    number(str(int(subset.n_test.iloc[0]))) if probe == "Linear" else ""
+                )
             for arm in arms:
                 values = subset.loc[subset.arm.eq(arm), metric]
-                cells.append(r"\ldots" if values.empty else f"{values.mean():.4f}")
+                cells.append(
+                    r"\ldots" if values.empty else number(f"{values.mean():.4f}")
+                )
             lines.append(" & ".join(cells) + r" \\")
         lines.append(r"\addlinespace[3pt]")
     lines.extend([r"\bottomrule", r"\end{tabular*}"])
@@ -273,14 +288,37 @@ def main():
     parser.add_argument(
         "--comparison",
         action="store_true",
-        help="Write original-sample tabular contents to OUTPUT/mlp_comparison.tex; use the manuscript tables/generated directory",
+        help="Write tabular contents only; captions remain in the manuscript wrapper",
+    )
+    parser.add_argument(
+        "--comparison-name",
+        default="mlp_comparison.tex",
+        help="Output basename, e.g. mlp_volume_comparison_values.tex",
+    )
+    parser.add_argument(
+        "--include-counts",
+        action="store_true",
+        help="Retain the report sample-count column",
+    )
+    parser.add_argument(
+        "--review-numbers",
+        action="store_true",
+        help="Wrap numerical cells in the document's ResultNumber command",
     )
     args = parser.parse_args()
+    if Path(args.comparison_name).name != args.comparison_name:
+        parser.error("--comparison-name must be a filename, not a path")
     if args.comparison:
         scores, _ = load_results(args.results)
         args.output.mkdir(parents=True, exist_ok=True)
-        target = args.output / "mlp_comparison.tex"
-        target.write_text(render_comparison_table(scores))
+        target = args.output / args.comparison_name
+        if target.exists() and r"\caption" in target.read_text():
+            parser.error(
+                "Refusing to overwrite a caption wrapper; use a _values.tex filename"
+            )
+        target.write_text(
+            render_comparison_table(scores, args.include_counts, args.review_numbers)
+        )
         print(target)
         return
     manifest = export_results(args.results, args.output)
