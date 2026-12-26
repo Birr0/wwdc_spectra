@@ -30,11 +30,8 @@ From the repository root:
 ## Full training reproduction
 
 The [main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
-provides commands for the shared training and GPU embedding entry points,
-all 36 probe fits, and the table exporter. It lists required inputs, smoke checks,
-optional W&B logging, and numerical/order limitations when comparing archived scores.
+provides commands for training and embedding the redshift-conditioned flows.
 
 For refitting individual probes with new embeddings, supply
 `--embeddings-root /path/to/embeddings/best --output-directory /path/to/new/scores`
-to either prediction script. This avoids the historical hardcoded run layout
-and preserves the archived results. The fitting recipe is unchanged.
+to either prediction script.
