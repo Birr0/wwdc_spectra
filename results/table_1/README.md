@@ -29,10 +29,10 @@ From the repository root:
 
 ## Full training reproduction
 
-Use [`reproduce_redshift.py`](reproduce_redshift.py) to train the six flows,
-generate all split embeddings, refit all probes and export the table. The
-[main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
-lists the required data, smoke check, full command and optional W&B logging.
+The [main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
+provides commands for the shared training and GPU embedding entry points,
+all 36 probe fits, and the table exporter. It lists required inputs, smoke checks,
+optional W&B logging, and numerical/order limitations when comparing archived scores.
 
 For refitting individual probes with new embeddings, supply
 `--embeddings-root /path/to/embeddings/best --output-directory /path/to/new/scores`

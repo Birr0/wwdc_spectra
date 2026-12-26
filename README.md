@@ -168,51 +168,111 @@ The small public figure archive does **not** contain the raw training splits.
 Use a CUDA-capable PyTorch installation compatible with your GPU; verify with
 `.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
 
-From the repository root, first test the complete route with small batches:
+Run the following Bash commands from the repository root in a persistent
+session such as `tmux`. Choose a new output directory and stop on command failure:
 
 ```bash
-.venv/bin/python results/table_1/reproduce_redshift.py \
-  --data-root "$DATA_ROOT" --output "$PWD/outputs/redshift_smoke" --smoke
+set -e
+export PYTHONPATH="$PWD/src:$PWD"
+RUN="$PWD/outputs/redshift_reproduction_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$(dirname "$RUN")"
+mkdir "$RUN"
+git rev-parse HEAD > "$RUN/source_commit.txt"
+uv pip freeze --python .venv/bin/python > "$RUN/environment.txt"
+
+# Train six flows using the existing shared entry point.
+for MODEL in spender_I spender_II; do
+  for SEED in 42 43 44; do
+    JOB="$(basename "$RUN")_${MODEL}_seed${SEED}"
+    .venv/bin/python -m wwdc_spectra.training.train \
+      --config-name "experiment/${MODEL}_latent_flow/train" \
+      hydra.mode=RUN hydra/launcher=basic hydra.verbose=false \
+      hydra.job.id="$JOB" +seed="$SEED" \
+      paths.experiment_path="$RUN/$MODEL/seed_$SEED" \
+      data.loader.num_workers=4 model_checkpoint.filename=best \
+      +test_after_fit=false \
+      'trainer.logger=[${logger.csv}]' '~logger.wandb'
+  done
+done
+
+# Embed each existing split with its best-validation checkpoint on GPU.
+for MODEL in spender_I spender_II; do
+  for SEED in 42 43 44; do
+    JOB="$(basename "$RUN")_${MODEL}_seed${SEED}"
+    .venv/bin/python -m wwdc_spectra.inference.embed \
+      --config-name "experiment/${MODEL}_latent_flow/embed" \
+      hydra.mode=RUN hydra/launcher=basic hydra.verbose=false \
+      hydra.job.id="$JOB" +seed="$SEED" \
+      paths.experiment_path="$RUN/$MODEL/seed_$SEED" \
+      data.loader.num_workers=4 \
+      lightning_loader.ckpt_path="$RUN/$MODEL/seed_$SEED/ckpts/best.ckpt" \
+      +embedding_device=cuda +lightning_loader.n_steps=20 \
+      'splits=[train,val,test]' \
+      +data.loader.datasets.train.return_id=true \
+      +data.loader.datasets.train.return_pos=true \
+      +data.loader.datasets.train.return_mask_ratio=true \
+      +data.loader.datasets.val.return_id=true \
+      +data.loader.datasets.val.return_pos=true \
+      +data.loader.datasets.val.return_mask_ratio=true \
+      +data.loader.datasets.test.return_id=true \
+      +data.loader.datasets.test.return_pos=true \
+      +data.loader.datasets.test.return_mask_ratio=true
+  done
+done
+
+# Fit the 36 historical Table 1 probes, preserving archived scores.
+for MODEL in spender_I spender_II; do
+  for INDEX in 0 1 2; do
+    SEED=$((42 + INDEX))
+    for ARM in orig uncond cond; do
+      for SCRIPT in z_linear_prediction.py z_mlp_prediction_v2.py; do
+        .venv/bin/python "results/table_1/$SCRIPT" \
+          --base_model "$MODEL" --idx "$INDEX" --embed_type "$ARM" \
+          --embeddings-root "$RUN/$MODEL/seed_$SEED/embeddings/best" \
+          --output-directory "$RUN/scores"
+      done
+    done
+  done
+done
+.venv/bin/python results/table_1/export_redshift_table.py \
+  --results "$RUN/scores" --output "$RUN/redshift_prediction.tex"
 ```
 
-Then run the full reproduction, using a **new** output directory:
+For W&B, run
+`wandb login` and replace the two CSV-only logging arguments in the training
+command with `logger.wandb.project=YOUR_PROJECT logger.wandb.entity=YOUR_ENTITY`.
+The unique `hydra.job.id` identifies each run; CSV logging remains enabled.
 
-```bash
-.venv/bin/python results/table_1/reproduce_redshift.py \
-  --data-root "$DATA_ROOT" --output "$PWD/outputs/redshift_reproduction" \
-  --workers 4
-```
+For a quick check, run only seed 42 for each model in a separate output directory,
+appending `trainer.max_epochs=1 +trainer.limit_train_batches=2
++trainer.limit_val_batches=2 +trainer.num_sanity_val_steps=0` to training and
+`batch_limit=2` to embedding. These smoke outputs are not manuscript results.
+After an interruption, run only the unfinished commands; use the saved checkpoint
+for embedding rather than retraining a completed flow. Keep partial embedding
+outputs separately before restarting that stage.
 
-For online training logs, run `wandb login` first and append
-`--wandb-project YOUR_PROJECT --wandb-entity YOUR_ENTITY`. Without these options,
-training uses CSV logs. Run inside `tmux` or another persistent session for a
-long unattended run. The runner stops on failure and records the failed stage;
-existing output directories are refused to protect earlier results unless
-`--resume` is supplied. Resume skips stages with matching completed-command
-records and checks input fingerprints, environment versions and run arguments.
-An interrupted stage restarts; it does not resume an unfinished training optimizer.
-
-The configs are `experiment/spender_{I,II}_latent_flow/train` and `embed`.
 Training uses AdamW at `1e-4`, batch size 512, hidden width 1024, three layers,
 FP16 mixed precision, at most 100 epochs, and early stopping on validation loss
 (patience 10, minimum improvement `1e-4`). Embedding loads the lowest-validation-loss
-checkpoint and uses 20 midpoint integration steps on the GPU. Pass
-`--embedding-device cpu` for CPU inference. Redshift conditioning uses
-raw catalogue `Z`; these flux-limited models do not use the volume training scaler.
-The existing data splits and shared original spectral preprocessing are retained.
+checkpoint and uses 20 midpoint integration steps on the GPU in float32, with
+TF32 disabled. Set `+embedding_device=cpu` for CPU inference. Redshift conditioning
+uses raw catalogue `Z`; these flux-limited models do not use the volume training
+scaler. The existing data splits and shared original preprocessing are retained.
 
 Table 1 retains its historical probe recipe: OLS and an unscaled `(64, 64)` MLP,
 random state 42, batch size 256, at most 500 iterations, with sklearn internal
 early stopping. This is distinct from the explicit-validation physical probes.
 It excludes fully masked spectra (`mask_ratio == 1`), not the Table 2 quality
 cuts. The table reports test R² mean and sample SD across three flow runs.
+The shared embedder writes one Parquet file per split; its dataset row order
+differs from the historical numbered shards read in filename order. That can
+change the MLP's internal validation subset even with the same random seed.
+GPU/software differences can also change training and early stopping; these
+commands reproduce the recipe, not bitwise-identical archived scores.
 
-Outputs include `manifest.json` (source commit, input fingerprints and package
-versions), `logs/` (exact commands and stage logs), `status.json`, six model
-folders containing checkpoints and embeddings, `scores/`, and
-`redshift_prediction.tex`. Smoke outputs are not manuscript results and do not
-produce the full table. GPU/software changes can change freshly trained scores;
-compare them with the archived scores rather than expecting bitwise identity.
+Each model directory contains checkpoints, saved Hydra configuration, CSV metrics
+and embeddings. The final table is `$RUN/redshift_prediction.tex`; the probe
+models and scores are under `$RUN/scores`. Existing manuscript files are untouched.
 
 ### Train the volume-limited Spender and flows
 
