@@ -100,7 +100,7 @@ def test_original_tuple_embedding_layout_and_types(tmp_path, monkeypatch):
         def val_dataloader(self):
             return [batch, batch]
 
-    class Model:
+    class Model(torch.nn.Module):
         def predict_step(self, x, y, embed_opt):
             return {"orig": x, "cond": x + y}
 
@@ -141,3 +141,20 @@ def test_original_tuple_embedding_layout_and_types(tmp_path, monkeypatch):
     ]
     assert str(table.schema.field("z").type) == "float"
     assert len(list(path.parent.glob("*.parquet"))) == 1
+
+
+def test_embedding_moves_only_model_inputs_to_requested_device():
+    class DeviceCheck:
+        def predict_step(self, x, y, embed_opt):
+            assert x.device.type == y.device.type == "meta"
+            return {"orig": torch.ones((2, 1))}
+
+    batch = {
+        "X": torch.ones((2, 3)),
+        "y": torch.tensor([[0.1], [0.2]]),
+        "catalog": {"sid": torch.tensor([11, 12])},
+    }
+    result = embed._columns(DeviceCheck(), batch, ["orig"], device="meta")
+    assert result["sid"] == [11, 12]
+    assert result["y"] == batch["y"].tolist()
+    assert batch["X"].device.type == batch["y"].device.type == "cpu"
