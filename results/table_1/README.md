@@ -26,8 +26,3 @@ From the repository root:
 ```bash
 .venv/bin/python results/table_1/export_redshift_table.py
 ```
-
-## Full training reproduction
-
-The [main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
-provides commands for training and embedding the redshift-conditioned flows.
