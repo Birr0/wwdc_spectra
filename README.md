@@ -156,20 +156,9 @@ Existing calibration/radius files are validated without being replaced.
 
 ### Retrain the flux-limited flows and reproduce Table 1
 
-This trains fresh conditional flows on the published, frozen Spender I and II
-encoders (10 and 6 latent dimensions), using seeds 42–44 for each. It then
-regenerates train/validation/test embeddings, fits all 36 redshift probes, and
-exports the table. It does not retrain the published Spender autoencoders.
-
-Required inputs are the archived `$DATA_ROOT/sdss/sdss_II_catalog` DatasetDict
-above and the published `sdss_I`/`sdss_II` weights, which `spender.hub.load`
-downloads on first use. No archived flow checkpoints or embeddings are needed.
-The small public figure archive does **not** contain the raw training splits.
-Use a CUDA-capable PyTorch installation compatible with your GPU; verify with
-`.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
-
-Run the following Bash commands from the repository root in a persistent
-session such as `tmux`. Choose a new output directory and stop on command failure:
+Use the archived SDSS splits listed above. The commands below train three flows
+per published Spender encoder, generate embeddings on GPU, fit the redshift
+probes and export Table 1. Run from the repository root with CUDA available.
 
 ```bash
 set -e
@@ -243,36 +232,10 @@ For W&B, run
 command with `logger.wandb.project=YOUR_PROJECT logger.wandb.entity=YOUR_ENTITY`.
 The unique `hydra.job.id` identifies each run; CSV logging remains enabled.
 
-For a quick check, run only seed 42 for each model in a separate output directory,
-appending `trainer.max_epochs=1 +trainer.limit_train_batches=2
-+trainer.limit_val_batches=2 +trainer.num_sanity_val_steps=0` to training and
-`batch_limit=2` to embedding. These smoke outputs are not manuscript results.
-After an interruption, run only the unfinished commands; use the saved checkpoint
-for embedding rather than retraining a completed flow. Keep partial embedding
-outputs separately before restarting that stage.
-
-Training uses AdamW at `1e-4`, batch size 512, hidden width 1024, three layers,
-FP16 mixed precision, at most 100 epochs, and early stopping on validation loss
-(patience 10, minimum improvement `1e-4`). Embedding loads the lowest-validation-loss
-checkpoint and uses 20 midpoint integration steps on the GPU in float32, with
-TF32 disabled. Set `+embedding_device=cpu` for CPU inference. Redshift conditioning
-uses raw catalogue `Z`; these flux-limited models do not use the volume training
-scaler. The existing data splits and shared original preprocessing are retained.
-
-Table 1 retains its historical probe recipe: OLS and an unscaled `(64, 64)` MLP,
-random state 42, batch size 256, at most 500 iterations, with sklearn internal
-early stopping. This is distinct from the explicit-validation physical probes.
-It excludes fully masked spectra (`mask_ratio == 1`), not the Table 2 quality
-cuts. The table reports test R² mean and sample SD across three flow runs.
-The shared embedder writes one Parquet file per split; its dataset row order
-differs from the historical numbered shards read in filename order. That can
-change the MLP's internal validation subset even with the same random seed.
-GPU/software differences can also change training and early stopping; these
-commands reproduce the recipe, not bitwise-identical archived scores.
-
-Each model directory contains checkpoints, saved Hydra configuration, CSV metrics
-and embeddings. The final table is `$RUN/redshift_prediction.tex`; the probe
-models and scores are under `$RUN/scores`. Existing manuscript files are untouched.
+The final table is `$RUN/redshift_prediction.tex`; checkpoints, embeddings and
+probe scores are saved under `$RUN`. The redshift MLP uses an internal validation
+subset of the training data. Preserve input row order when comparing archived
+probe fits, because it affects that subset.
 
 ### Train the volume-limited Spender and flows
 

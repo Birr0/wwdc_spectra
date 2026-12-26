@@ -31,7 +31,3 @@ From the repository root:
 
 The [main README](../../README.md#retrain-the-flux-limited-flows-and-reproduce-table-1)
 provides commands for training and embedding the redshift-conditioned flows.
-
-For refitting individual probes with new embeddings, supply
-`--embeddings-root /path/to/embeddings/best --output-directory /path/to/new/scores`
-to either prediction script.
