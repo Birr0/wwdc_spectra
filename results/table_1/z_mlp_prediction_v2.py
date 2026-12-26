@@ -15,6 +15,10 @@ load_dotenv()
 HF_USERNAME = os.getenv("HF_USERNAME")
 DATA_ROOT = os.getenv("DATA_ROOT")
 
+# Historical flow job IDs used only when --embeddings-root is omitted.
+SPENDER_I_RUN_ID = "7655991"
+SPENDER_II_RUN_ID = "7655992"
+
 embed_types = ["orig", "cond", "uncond"]
 
 # Initialize storage
@@ -56,9 +60,11 @@ if __name__ == "__main__":
     if args.embeddings_root is not None:
         fp = str(args.embeddings_root)
     elif base_model == "spender_I":
-        fp = f"{DATA_ROOT}/sdss_II/spender_I_flow_v2/embeddings/7655991_{idx}"
+        fp = (
+            f"{DATA_ROOT}/sdss_II/spender_I_flow_v2/embeddings/{SPENDER_I_RUN_ID}_{idx}"
+        )
     elif base_model == "spender_II":
-        fp = f"{DATA_ROOT}/sdss_II/spender_II_flow_v2/embeddings/7655992_{idx}"
+        fp = f"{DATA_ROOT}/sdss_II/spender_II_flow_v2/embeddings/{SPENDER_II_RUN_ID}_{idx}"
     else:
         print("Base model not accepted.")
 
