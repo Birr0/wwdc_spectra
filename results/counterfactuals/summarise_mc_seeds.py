@@ -451,7 +451,7 @@ def main():
             ncol=3, frameon=True, edgecolor="black", facecolor="white", framealpha=1
         )
         axes[-1].set_xticks(np.sort(np.r_[offsets, 0.0]))
-        axes[-1].set_xlabel(r"Redshift displacement $\Delta z$")
+        axes[-1].set_xlabel(r"$\delta=z^\prime-z_i$")
         for ext in ["pdf", "png"]:
             fig.savefig(figures / f"dn4000_four_offset_distributions.{ext}", dpi=180)
         plt.close(fig)

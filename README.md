@@ -43,7 +43,7 @@ counterfactual, t-SNE or bootstrap calculations.
 
 ```bash
 hf download Birr001/wwdc-spectra --repo-type dataset \
-  --revision 1ec83bd457919e4673096b3663d8116dfe90dfe6 \
+  --revision 5c4bd06fbe484512b8193c7484722771815ceba7 \
   --exclude 'volume_limited_20261224/*' --local-dir data/manuscript_release
 uv pip install --python .venv/bin/python -r data/manuscript_release/requirements.txt
 .venv/bin/python data/manuscript_release/reproduce.py --output generated/manuscript
@@ -56,14 +56,14 @@ checkpoints for seeds 42–44 (about 1.01 GB):
 
 ```bash
 hf download Birr001/wwdc-spectra --repo-type dataset \
-  --revision 1ec83bd457919e4673096b3663d8116dfe90dfe6 \
+  --revision 5c4bd06fbe484512b8193c7484722771815ceba7 \
   --include 'volume_limited_20261224/*' --local-dir data/manuscript_release
 export WWDC_VOLUME_WEIGHTS="$PWD/data/manuscript_release/volume_limited_20261224"
 ```
 
 Keep `WWDC_VOLUME_WEIGHTS` set to this absolute path when loading the portable
 training YAMLs. The bundle includes the matching `samples.parquet`, `audit.json`
-and published Spender I architecture reference. Its [loading guide](https://huggingface.co/datasets/Birr001/wwdc-spectra/blob/1ec83bd457919e4673096b3663d8116dfe90dfe6/volume_limited_20261224/README.md)
+and published Spender I architecture reference. Its [loading guide](https://huggingface.co/datasets/Birr001/wwdc-spectra/blob/5c4bd06fbe484512b8193c7484722771815ceba7/volume_limited_20261224/README.md)
 provides the model paths and checksum manifest. The autoencoder checkpoint is
 from epoch 39, selected from training that stopped after 54 epochs; all flows
 use epoch 100. Raw spectra, prepared flux/weight arrays and embeddings are not
@@ -331,9 +331,9 @@ and saved results are not included in a Git clone.
 ### Figure 1: t-SNE panels
 
 Run `results/figure_1/tsne_embed.ipynb` from `results/figure_1/`.
-The two plotting cells display the panels and save 300-dpi PNGs under
-`results/figure_1/figures/`: `tsne_orig.png`, `tsne_wwdc.png`,
-`spender_II_tsne.png`, and `wwdc_spender_II_tsne.png`.
+The two plotting cells display the panels and save PDFs under
+`results/figure_1/figures/`: `tsne_orig.pdf`, `tsne_wwdc.pdf`,
+`spender_II_tsne.pdf`, and `wwdc_spender_II_tsne.pdf`.
 
 ### Figure 2: counterfactual spectra
 
@@ -351,7 +351,7 @@ Produces `random_counterfactual_spectra.pdf` using the trained checkpoints.
 ```
 
 Produces `dn4000_four_offset_distributions.pdf` and
-`dn4000_mc_nominal_means.pdf`. This recomputes summaries and bootstrap intervals
+`dn4000_mc_nominal_means.pdf`, both labelled $\delta=z^\prime-z_i$ on the x-axis. This recomputes summaries and bootstrap intervals
 from saved results; preserve archived summaries before rerunning.
 
 ### Table 1: redshift prediction
