@@ -43,7 +43,7 @@ counterfactual, t-SNE or bootstrap calculations.
 
 ```bash
 hf download Birr001/wwdc-spectra --repo-type dataset \
-  --revision 5c4bd06fbe484512b8193c7484722771815ceba7 \
+  --revision a5f9d9c01e960db4ab791f13a3b74eb82f9b54f6 \
   --exclude 'volume_limited_20261224/*' --local-dir data/manuscript_release
 uv pip install --python .venv/bin/python -r data/manuscript_release/requirements.txt
 .venv/bin/python data/manuscript_release/reproduce.py --output generated/manuscript
@@ -56,14 +56,14 @@ checkpoints for seeds 42–44 (about 1.01 GB):
 
 ```bash
 hf download Birr001/wwdc-spectra --repo-type dataset \
-  --revision 5c4bd06fbe484512b8193c7484722771815ceba7 \
+  --revision a5f9d9c01e960db4ab791f13a3b74eb82f9b54f6 \
   --include 'volume_limited_20261224/*' --local-dir data/manuscript_release
 export WWDC_VOLUME_WEIGHTS="$PWD/data/manuscript_release/volume_limited_20261224"
 ```
 
 Keep `WWDC_VOLUME_WEIGHTS` set to this absolute path when loading the portable
 training YAMLs. The bundle includes the matching `samples.parquet`, `audit.json`
-and published Spender I architecture reference. Its [loading guide](https://huggingface.co/datasets/Birr001/wwdc-spectra/blob/5c4bd06fbe484512b8193c7484722771815ceba7/volume_limited_20261224/README.md)
+and published Spender I architecture reference. Its [loading guide](https://huggingface.co/datasets/Birr001/wwdc-spectra/blob/a5f9d9c01e960db4ab791f13a3b74eb82f9b54f6/volume_limited_20261224/README.md)
 provides the model paths and checksum manifest. The autoencoder checkpoint is
 from epoch 39, selected from training that stopped after 54 epochs; all flows
 use epoch 100. Raw spectra, prepared flux/weight arrays and embeddings are not
