@@ -36,25 +36,38 @@ The additional requirements provide MaNGA DAP for Dn4000 measurements.
 ## Regenerate manuscript figures and tables from saved results
 
 The minimal public archive is [Birr001/wwdc-spectra](https://huggingface.co/datasets/Birr001/wwdc-spectra)
-(about 5.8 MB). It includes the numerical inputs and rendering/export code for
+(about 6.2 MB, excluding model weights). It includes the numerical inputs and rendering/export code for
 all four manuscript figures and the redshift, physical-property and aperture-correction
 tables. This route reuses saved results; it does not retrain models or repeat the
 counterfactual, t-SNE or bootstrap calculations.
 
 ```bash
 hf download Birr001/wwdc-spectra --repo-type dataset \
-  --revision e4a94f9f7fba920a30a51d83c9fdd9e1b4bd2e6b \
-  --local-dir data/manuscript_release
+  --revision 1ec83bd457919e4673096b3663d8116dfe90dfe6 \
+  --exclude 'volume_limited_20261224/*' --local-dir data/manuscript_release
 uv pip install --python .venv/bin/python -r data/manuscript_release/requirements.txt
 .venv/bin/python data/manuscript_release/reproduce.py --output generated/manuscript
 ```
 
-Figure 1 requires LaTeX, `dvipng`, `type1cm` and `cm-super` fonts; on Ubuntu these
-are provided by `texlive-latex-extra`, `dvipng` and `cm-super-minimal`.
-The runner verifies archived checksums. All four t-SNE panels matched the submitted
-PNGs exactly; all three PDF figures matched after rasterisation, and exported table
-bodies matched the manuscript. Captions and LaTeX float wrappers remain in the manuscript.
-Reviewer-report instructions and materials are excluded from this release.
+### Download the matching volume-limited weights
+
+The same dataset contains the selected Spender autoencoder and final flow
+checkpoints for seeds 42–44 (about 1.01 GB):
+
+```bash
+hf download Birr001/wwdc-spectra --repo-type dataset \
+  --revision 1ec83bd457919e4673096b3663d8116dfe90dfe6 \
+  --include 'volume_limited_20261224/*' --local-dir data/manuscript_release
+export WWDC_VOLUME_WEIGHTS="$PWD/data/manuscript_release/volume_limited_20261224"
+```
+
+Keep `WWDC_VOLUME_WEIGHTS` set to this absolute path when loading the portable
+training YAMLs. The bundle includes the matching `samples.parquet`, `audit.json`
+and published Spender I architecture reference. Its [loading guide](https://huggingface.co/datasets/Birr001/wwdc-spectra/blob/1ec83bd457919e4673096b3663d8116dfe90dfe6/volume_limited_20261224/README.md)
+provides the model paths and checksum manifest. The autoencoder checkpoint is
+from epoch 39, selected from training that stopped after 54 epochs; all flows
+use epoch 100. Raw spectra, prepared flux/weight arrays and embeddings are not
+included in the weights bundle.
 
 ## Required inputs and preparation
 
@@ -64,11 +77,11 @@ Reviewer-report instructions and materials are excluded from this release.
 | --- | --- |
 | Archived SDSS splits | Hugging Face `DatasetDict` at `$DATA_ROOT/sdss/sdss_II_catalog`, including `dataset_dict.json` and train/validation/test Arrow data. Preserve the original split membership and order; do not make new random splits. |
 | Original embeddings | Spender I runs `7655991_0`, `7655991_1`, `7655991_2` and Spender II runs `7655992_0`, `7655992_1`, `7655992_2`, with `train/`, `val/`, `test/` Parquet shards. Figure 1 uses run 0; Table 1 uses all three. The older scripts expect `$DATA_ROOT/sdss_II/spender_I_flow_v2/embeddings/` and the corresponding `spender_II_flow_v2/embeddings/`; use --embeddings-root to specify the directory containing the train/ and test/ embedding folders. |
-| Saved redshift results | The 36 CSVs in `results/table_1/{linear,mlp}_predictions_spender_{I,II}_v2/` are sufficient to regenerate Table 1 without refitting. Saved t-SNE coordinates are under `results/figure_1/tsne_embeddings/`. |
-| Prepared volume samples | `$DATA_ROOT/sdss_II/spender_I_volume_samples_v1/`: `samples.parquet`, `flux.npy`, `weight.npy`, and `audit.json`. Keep these together: the loader verifies the sample hash and array shapes. |
-| Volume model artifacts | Encoder seed 42: `spender_I_retrain_pilot_v1_volume/seed_42/ckpts/best.ckpt`; flows: `spender_I_retrained_flow_pilot_v2_volume/seed_{seed}/ckpts/last.ckpt` for seeds 42–44, all under `$DATA_ROOT/sdss_II/`. Keep each flow's `metrics/flow_volume_seed{seed}/version_0/hparams.yaml`, which supplies its trained redshift scaler. Also supply the published `spender.sdss.paperI-08798cbc.pt` architecture weights. |
-| Physical-probe fits | `results/table_2/inputs/flux_probes_20261213/{original_fits,volume_fits}/`, each containing `full_table.csv` and a completed `protocol.json`. These suffice for the physical-property table exporters. |
-| Counterfactual results | A complete copy of the `rebuilt_native_fixed_neighbours_covered_20261214` result directory: nominal measurements/galaxy inputs, all three `noise_propagation_seed{seed}_draws128/` directories, corrected draws, zero controls, and `mc_three_seed_summary/`. Keep completion/signature records. Set the local config's `output_directory` to this copy. |
+| Saved redshift results | The plotting download contains 36 CSVs under `data/manuscript_release/data/redshift/`, sufficient to regenerate Table 1 without refitting. Cached t-SNE coordinates and aligned redshifts are in `data/manuscript_release/data/tsne/`. |
+| Prepared volume samples | `$DATA_ROOT/sdss_II/volume_samples_20261224/`: `samples.parquet`, `flux.npy`, `weight.npy`, and `audit.json`. Prepare the full cache from the original SDSS splits. The weights bundle supplies only the manifest/audit needed for model loading, not the spectral arrays. |
+| Volume model artifacts | Under `$WWDC_VOLUME_WEIGHTS`: `encoder/seed_42/ckpts/best.ckpt`, `flow/seed_{seed}/ckpts/last.ckpt`, `flow/seed_{seed}/hparams.yaml`, and `architecture/spender.sdss.paperI-08798cbc.pt`. Use seeds 42–44 and retain the matching sample audit for the trained redshift scaler. |
+| Physical-probe fits | The plotting download contains `data/manuscript_release/data/probes/{original,volume}/`, each with `full_table.csv` and a completed `protocol.json`. These suffice for the physical-property table exporters. |
+| Counterfactual results | The plotting download supplies the current saved summaries and five spectral examples. Repeating inference/bootstrap calculations requires a complete analysis directory with nominal measurements, all three `noise_propagation_seed{seed}_draws128/` directories, corrected draws, zero controls and `mc_three_seed_summary/`; generate these with the commands below and use a new `output_directory`. |
 
 **Full-analysis archive:** the minimal plotting release above is sufficient for
 regenerating the manuscript outputs from saved results. It does not contain the
@@ -115,10 +128,10 @@ run once into a new sample directory:
 
 ```bash
 .venv/bin/python -m wwdc_spectra.data.prepare_sdss_retraining \
-  sample_dir="$DATA_ROOT/sdss_II/spender_I_volume_samples_v1"
+  sample_dir="$DATA_ROOT/sdss_II/volume_samples_20261224"
 ```
 
-The expected volume train/validation/test counts are **101,077 / 12,803 / 12,625**.
+The expected volume train/validation/test counts are **101,096 / 12,804 / 12,626**.
 This prepares data, not model weights. Obtain the matching archived weights or
 train separately before generating counterfactuals.
 
@@ -130,15 +143,18 @@ is absent. Fill in these paths; the config is local and Git-ignored:
   `SDSSspecgalsDR8_2.fit.gz`; `photometry_directory`: the pinned kcorrect
   snapshot's `data/` directory.
 - `encoder_checkpoint`, `architecture_checkpoint`, `flow_checkpoint_template`
-  and `flow_training_config_template`: the artifacts listed above. Both flow
-  templates must retain `{seed}`.
+  and `flow_training_config_template`: the artifacts listed above. For the downloaded
+  bundle, the flow YAML template ends in `flow/seed_{seed}/hparams.yaml`.
+  Both flow templates must retain `{seed}`. Expand environment variables to absolute
+  paths when writing JSON; keep `WWDC_VOLUME_WEIGHTS` set for the YAML interpolation.
 - `calibration_fits` and `radius_error_catalogue`: writable paths for the
   CALIFA FITS and DR17 radius-error Parquet downloads below.
 - `output_directory`: the supplied completed result directory for reproduction,
   or a **new directory** for new inference. Keep the example's seeds, offsets
   and numerical settings.
 
-The published architecture weights can be obtained with
+The model bundle already contains the required architecture reference. Alternatively,
+the published architecture weights can be obtained with
 `huggingface_hub.hf_hub_download("pmelchior/spender", "spender.sdss.paperI-08798cbc.pt")`;
 use its returned filename as `architecture_checkpoint`.
 
@@ -181,11 +197,11 @@ mean and population standard deviation (`ddof=0`, float32) from the final retain
 training rows and saves them in `audit.json`. Every split and inference reuse those
 values; validation and test never fit their own scalers. New training requires a
 new preparation containing these statistics. For existing models, retain the
-explicit scaler in their saved training configuration. Neither training command
-evaluates the held-out test split (`test_after_fit=false`).
+saved training configuration and matching sample audit that supplies its scaler.
+Neither training command evaluates the held-out test split (`test_after_fit=false`).
 
 ```bash
-SAMPLES="$DATA_ROOT/sdss_II/spender_I_volume_samples_v1"
+SAMPLES="$DATA_ROOT/sdss_II/volume_samples_20261224"
 ARCHITECTURE=/path/to/spender.sdss.paperI-08798cbc.pt
 TRAINING_OUTPUT="$PWD/outputs/volume_retraining"
 
@@ -253,11 +269,11 @@ caches with changed code.
 
 ### Prepare physical-probe inputs if refitting
 
-Skip this step when using the saved `original_fits` and `volume_fits` tables.
+Skip this step when using the saved fit tables from the plotting download.
 For a refit, use the embedding roots produced by the original and volume seed-42
 models being compared. Each must contain `train/`, `val/` and `test/` shards;
-generate all three splits with the embedding commands above. Use the sample
-manifest belonging to that volume model. Shared preparation accepts raw `z`
+generate all three splits with the project embedding entry point and matching
+model configuration. Use the sample manifest belonging to that volume model. Shared preparation accepts raw `z`
 (original) or `Z` (volume); no archived-source conversion step is required.
 
 ```bash
@@ -291,8 +307,8 @@ SAMPLE=original  # repeat with volume
   --arms orig uncond cond orig+z cond+z orig+flux uncond+flux cond+flux orig+z+flux cond+z+flux
 ```
 
-Use new output directories. The regeneration commands below select the archived
-fits; deliberately update their source paths if you intend to use new fits.
+Use new output directories. The export commands below use the published fit tables;
+set their `--results` paths to your completed fit directories when exporting a new refit.
 
 ## Regenerate manuscript figures and tables
 
@@ -303,7 +319,9 @@ These commands do not retrain the models.
 COUNTERFACTUALS=results/counterfactuals
 CONFIG=results/counterfactuals/config.json
 WORK=papers/wwdc_spectra/reviewer/additional_note_aas
-mkdir -p "$WORK/figures" "$WORK/tables/generated"
+TABLES=generated/manuscript/tables
+RELEASE=data/manuscript_release
+mkdir -p "$WORK/figures" "$TABLES"
 ```
 
 Use a local config populated from `results/counterfactuals/config.example.json`,
@@ -339,10 +357,11 @@ from saved results; preserve archived summaries before rerunning.
 ### Table 1: redshift prediction
 
 ```bash
-.venv/bin/python results/table_1/export_redshift_table.py
+.venv/bin/python results/table_1/export_redshift_table.py \
+  --results "$RELEASE/data/redshift" --output "$TABLES/redshift_prediction_values.tex"
 ```
 
-Writes `results/table_1/generated/redshift_prediction.tex` from the 36 saved
+Writes `$TABLES/redshift_prediction_values.tex` from the 36 saved
 score CSVs: mean and sample SD across three flow runs, rounded to three decimals.
 Replace only the manuscript's `tabular` block with this generated body (or an
 `\input` of it), retaining the existing caption, label and table placement.
@@ -351,28 +370,61 @@ Replace only the manuscript's `tabular` block with this generated body (or an
 
 ```bash
 .venv/bin/python results/table_2/export_physical_probes.py \
-  --results results/table_2/inputs/flux_probes_20261213/original_fits \
-  --output "$WORK/tables/generated" --comparison
+  --results "$RELEASE/data/probes/original" \
+  --output "$TABLES" --comparison --comparison-name mlp_comparison_values.tex
 ```
 
-Produces `mlp_comparison.tex`.
+Produces `mlp_comparison_values.tex`.
 
 ### Dn4000 attenuation table
 
 ```bash
-.venv/bin/python "$COUNTERFACTUALS/export_tables.py" --config "$CONFIG"
+.venv/bin/python "$COUNTERFACTUALS/export_tables.py" --config "$CONFIG" \
+  --tables-directory "$TABLES" --table-suffix _values
 ```
 
-Produces `dn4000_attenuation_summary.tex` (and a separate p-value table).
+Produces `dn4000_attenuation_summary_values.tex` (and a separate p-value table).
+This command requires a completed analysis directory. The plotting-release runner
+above exports the same table directly from the downloaded saved summaries.
 
 ### Appendix: volume-limited physical-property table
 
 ```bash
-.venv/bin/python "$WORK/export_volume_mlp_table.py"
+.venv/bin/python results/table_2/export_physical_probes.py \
+  --results "$RELEASE/data/probes/volume" \
+  --output "$TABLES" --comparison --comparison-name mlp_volume_comparison_values.tex
 ```
 
-Produces `mlp_volume_comparison.tex`.
+Produces `mlp_volume_comparison_values.tex`.
 
-Generated PDFs go to `$WORK/figures`; table bodies go to
-`$WORK/tables/generated`. Copy the approved figures and tabular contents into
-the manuscript, preserving its captions and prose.
+The inference/summary scripts above write PDFs to `$WORK/figures`; table bodies
+go directly to `$TABLES`. The saved-results runner instead writes all outputs
+under its chosen `--output` directory. Copy the approved figures and body files
+into the manuscript's `figures/` and `tables/` directories.
+
+Keep each caption, label and formatting in its existing table wrapper. Replace
+only its tabular contents with, for example:
+
+```latex
+\input{tables/mlp_volume_comparison_values.tex}%
+```
+
+Both files live in `tables/`; no additional subdirectory is needed. The exporters
+refuse to overwrite files containing captions. Use `--include-counts` when a
+probe table needs its sample-count column. Optional `--review-numbers` wraps cells
+in a document-defined `\ResultNumber` command, so the document controls colour.
+
+### Numerical values in the prose
+
+For a completed analysis, export named numerical commands alongside the tables:
+
+```bash
+.venv/bin/python results/counterfactuals/export_tables.py \
+  --config "$CONFIG" --tables-directory "$TABLES" --table-suffix _values \
+  --encoder-metrics /path/to/completed_encoder_metrics.csv \
+  --numbers-output generated/manuscript/results_numbers.tex
+```
+
+The companion JSON records the raw values, rounding, calculations and source
+checksums. Load `\input{results_numbers}` once, then use commands such as
+`\DnMedianBias{}` in your own prose. The exporter does not edit manuscript text.
