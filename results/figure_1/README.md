@@ -21,7 +21,7 @@ caches coordinates under `tsne_embeddings/`. It uses random state 42,
 perplexity 30 and PCA initialisation. The plotting style requires LaTeX.
 
 The two plotting cells save the four manuscript panels automatically to
-`figures/` at 300 dpi, before displaying them:
+`figures/` as PDFs, before displaying them:
 
-- `tsne_orig.png` and `tsne_wwdc.png` for Spender I.
-- `spender_II_tsne.png` and `wwdc_spender_II_tsne.png` for Spender II.
+- `tsne_orig.pdf` and `tsne_wwdc.pdf` for Spender I.
+- `spender_II_tsne.pdf` and `wwdc_spender_II_tsne.pdf` for Spender II.
