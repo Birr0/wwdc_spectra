@@ -49,15 +49,6 @@ uv pip install --python .venv/bin/python -r data/manuscript_release/requirements
 .venv/bin/python data/manuscript_release/reproduce.py --output generated/manuscript
 ```
 
-Figure 1 requires LaTeX, `dvipng`, `type1cm` and `cm-super` fonts; on Ubuntu these
-are provided by `texlive-latex-extra`, `dvipng` and `cm-super-minimal`.
-The runner verifies archived checksums. All four t-SNE panels matched the submitted
-PNGs exactly; all three PDF figures matched after rasterisation, and exported table
-bodies matched the manuscript. Captions and LaTeX float wrappers remain in the manuscript.
-The volume-limited inputs use the 24 December retraining and completed 25 December
-analysis. Original flux-limited scores and t-SNE coordinates are unchanged.
-Reviewer-report instructions and materials are excluded from this release.
-
 ### Download the matching volume-limited weights
 
 The same dataset contains the selected Spender autoencoder and final flow
